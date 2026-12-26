@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Kusabit Wallet | インターフェース調査</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #162e39;
+  --muted: #566d76;
+  --line: #dbe4e6;
+  --accent: #006e65;
+  --tint: #e4f5ef;
+  font: 15px/1.6 system-ui, sans-serif;
+  color: var(--ink);
+  background: #f3f7f7;
+}
+* { box-sizing: border-box }
+body, h1, p { margin: 0 }
+header { background: #102f39; color: white }
+.wrap { width: min(1080px, 92%); margin: auto }
+header .wrap, .actions, .title, .tools, .tabs, .history, .row, .brand, .status {
+  display: flex; align-items: center; gap: 10px
+}
+header .wrap, .title, .tools { justify-content: space-between }
+header .wrap { min-height: 66px }
+.brand { font-size: 18px; font-weight: 700; letter-spacing: .02em }
+.logo { display: grid; grid-template-columns: repeat(2, 10px); gap: 3px; transform: rotate(45deg); margin: 0 6px }
+.logo i { background: #60e3c0; height: 10px; border-radius: 2px }
+.logo i:last-child { background: #24988b }
+.status { font-size: 12px; color: #c5e9e4 }
+.status::before { content: ""; width: 7px; height: 7px; background: #60e3c0; border-radius: 50% }
+main { padding: 34px 0 48px }
+h1 { font-size: clamp(21px, 3vw, 29px); letter-spacing: -.03em }
+p, .muted { color: var(--muted); font-size: 13px }
+button, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; background: white; min-height: 42px; padding: 8px 15px }
+button { font-weight: 600; font-size: 14px; cursor: pointer }
+button:hover { background: #edf5f4 }
+.primary { background: var(--accent); border-color: var(--accent); color: white }
+.primary:hover { background: #005c54 }
+:focus-visible { outline: 3px solid #1da994; outline-offset: 2px }
+.history { margin: 23px 0 17px; flex-wrap: wrap; gap: 7px }
+.history button { font-size: 13px; font-weight: 500; min-height: 38px; padding: 6px 12px }
+.history button[aria-pressed=true] { color: var(--accent); border-color: #66afa5; background: var(--tint) }
+time { font-size: 12px; margin-left: 6px; font-variant-numeric: tabular-nums }
+.panel, dialog { background: white; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 3px 12px #102f3906 }
+.tools { padding: 16px 20px 0; flex-wrap: wrap }
+.tabs { gap: 16px }
+.tabs button { border: 0; border-radius: 0; padding: 10px 2px 14px; border-bottom: 3px solid transparent; color: var(--muted) }
+.tabs button[aria-pressed=true] { color: var(--accent); border-color: var(--accent) }
+.count { font-size: 12px; background: #eef3f4; border-radius: 6px; padding: 2px 7px; margin-left: 5px }
+.tabs button[aria-pressed=true] .count { background: var(--tint) }
+input { width: min(100%, 315px); background: #f8fafa; font-size: 16px; margin-bottom: 8px }
+.note { padding: 12px 20px; border-top: 1px solid var(--line); background: #f8fafa }
+.row { width: 100%; text-align: left; border: 0; border-radius: 0; border-top: 1px solid #e8eeee; padding: 11px 18px 11px calc(18px + var(--indent, 0px)); gap: 12px; font-weight: 500 }
+.row[aria-expanded=true] { background: #f4f9f8 }
+.arrow { width: 10px; flex: none; color: var(--muted) }
+.row[aria-expanded=true] .arrow { transform: rotate(90deg) }
+.name, code, pre, textarea { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; overflow-wrap: anywhere }
+.name { flex: 1; min-width: 0 }
+.kind { font: 12px ui-monospace, monospace; color: #415a74; background: #ecf1f8; padding: 4px 8px; border-radius: 5px }
+mark { color: #825000; background: #fff1c9; border-radius: 4px; padding: 2px 5px }
+.flags { width: 125px; font-size: 12px; color: var(--muted); text-align: right }
+.detail { padding: 10px 20px 12px 40px; background: #f4f9f8; font-size: 13px; overflow-wrap: anywhere }
+.detail code { color: var(--accent) }
+.empty { padding: 36px 20px; text-align: center }
+#tree { overflow: hidden; border-radius: 0 0 14px 14px }
+dialog { width: min(92%, 850px); padding: 20px; color: inherit }
+dialog::backdrop { background: #0e283b77 }
+textarea { width: 100%; height: 55vh; resize: vertical; margin: 14px 0; font-size: 13px; padding: 12px; background: #f6f9fa; border: 1px solid var(--line); border-radius: 8px }
+#feedback { margin-top: 10px }
+@media(max-width:720px) {
+  main { padding-top: 22px }
+  .title { align-items: start; flex-direction: column; gap: 15px }
+  .actions { width: 100%; gap: 6px }
+  .actions button { flex: 1; padding: 8px 5px; font-size: 13px }
+  .tools { padding: 10px 12px; gap: 8px }
+  .tabs { width: 100%; justify-content: space-around; gap: 2px }
+  .tabs button { font-size: 13px; padding-bottom: 7px }
+  input { width: 100%; margin: 0 }
+  .note { padding: 10px 12px }
+  .history { margin: 15px 0 }
+  .history button { padding: 5px 8px }
+  .row { padding: 12px 10px 12px calc(10px + var(--indent, 0px)); gap: 7px; font-size: 13px }
+  .flags { display: none }
+  .detail { padding-left: 20px }
+  .brand { font-size: 16px }
+  .status { font-size: 11px }
+  dialog { padding: 12px }
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Kusabit Wallet</div>
+  <span class="status">読み取り専用 · 端末内処理</span>
+</div></header>
+<main class="wrap">
+  <div class="title">
+    <div><h1>インターフェース調査</h1><p>window のプロパティとプロトタイプを調べます。</p></div>
+    <div class="actions"><button id="rescan" class="primary">↻ 再調査</button><button id="json">JSON 表示</button></div>
+  </div>
+  <div id="history" class="history" aria-label="調査履歴"></div>
+  <section class="panel" aria-label="調査結果">
+    <div class="tools">
+      <div class="tabs" id="filters"></div>
+      <input id="query" type="search" placeholder="名前・パス・型を検索" aria-label="名前・パス・型を検索" autocomplete="off" spellcheck="false">
+    </div>
+    <p class="note" id="note" role="status"></p>
+    <div id="tree"></div>
+  </section>
+</main>
+<dialog id="export">
+  <div class="title"><strong>調査履歴の JSON</strong><button id="close">閉じる</button></div>
+  <textarea id="output" readonly aria-label="JSON 出力" spellcheck="false"></textarea>
+  <div class="actions"><button id="download">ダウンロード</button><button id="copy" class="primary">コピー</button></div>
+  <p id="feedback" role="status"></p>
+</dialog>
+<script>
+(() => {
+  "use strict";
+  const byId = id => document.getElementById(id);
+  const related = /symbol|(?<!c)sss|key[-_ ]?stone|kusabit|wallet|sign[-_ ]?on|xym/i;
+  const limits = { depth: 4, prototypes: 8, members: 2500 };
+  const snapshots = [];
+  const expanded = new Set();
+  let selected = 0;
+  let filter = "candidate";
+
+  // 空の同一オリジンフレームと名前を照合する。フレームにも注入される場合がある。
+  function baseline() {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    try {
+      document.body.append(frame);
+      return new Set(Reflect.ownKeys(frame.contentWindow));
+    } catch {
+      return null;
+    } finally {
+      frame.remove();
+    }
+  }
+
+  function inspect(stage) {
+    const common = baseline();
+    const seen = new WeakMap([[window, "window"]]);
+    const symbols = new Map();
+    let remaining = limits.members;
+    function nameOf(key) {
+      if (typeof key === "string") return key;
+      if (!symbols.has(key)) symbols.set(key, symbols.size + 1);
+      return String(key) + "#" + symbols.get(key);
+    }
+
+    function property(owner, key, parent) {
+      const name = nameOf(key);
+      const suffix = typeof key === "symbol" ? "[" + name + "]"
+        : /^[A-Za-z_$][\w$]*$/.test(name) ? "." + name : "[" + JSON.stringify(name) + "]";
+      const item = { name, path: parent + suffix, related: related.test(name) };
+      try {
+        const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+        if (!descriptor) {
+          item.status = "取得不可";
+          return { item };
+        }
+        const { enumerable, configurable } = descriptor;
+        if (!Object.hasOwn(descriptor, "value")) {
+          item.type = "accessor";
+          item.descriptor = { enumerable, configurable, get: !!descriptor.get, set: !!descriptor.set };
+          item.status = "Getter・Setter は未実行";
+          return { item };
+        }
+        item.descriptor = { enumerable, configurable, writable: descriptor.writable };
+        // 型判定と構造の走査にだけ参照を使う。データ値は結果に含めない。
+        const value = descriptor.value;
+        item.type = value === null ? "null" : typeof value;
+        if (item.type === "function") {
+          item.method = true;
+          try {
+            const length = Object.getOwnPropertyDescriptor(value, "length");
+            item.arity = length && Object.hasOwn(length, "value") && Number.isSafeInteger(length.value)
+              && length.value >= 0 ? length.value : null;
+          } catch {
+            item.arity = null;
+          }
+        }
+        return { item, target: item.type === "object" || item.method ? value : null };
+      } catch {
+        item.status = "アクセス制限・例外";
+        return { item };
+      }
+    }
+
+    function traverse(target, item, depth, chain) {
+      if (seen.has(target)) {
+        item.reference = seen.get(target);
+        return;
+      }
+      if (depth > limits.depth || chain > limits.prototypes || remaining <= 0) {
+        item.status = "調査上限";
+        return;
+      }
+      seen.set(target, item.path);
+      item.children = [];
+      let keys;
+      try {
+        keys = Reflect.ownKeys(target);
+      } catch {
+        item.status = "列挙不可";
+        keys = [];
+      }
+      const pending = [];
+      for (const key of keys) {
+        if (remaining <= 0) {
+          item.status = "調査上限";
+          break;
+        }
+        remaining--;
+        const entry = property(target, key, item.path);
+        item.children.push(entry.item);
+        if (entry.target) pending.push(entry);
+      }
+      prototype(target, item, depth, chain);
+      for (const entry of pending) traverse(entry.target, entry.item, depth + 1, 0);
+    }
+
+    function prototype(target, item, depth, chain) {
+      try {
+        const proto = Object.getPrototypeOf(target);
+        if (proto === null) return;
+        const node = { name: "[[Prototype]]", path: item.path + ".[[Prototype]]", type: "prototype" };
+        item.children.push(node);
+        traverse(proto, node, depth, chain + 1);
+      } catch {
+        item.status = "プロトタイプ取得不可";
+      }
+    }
+
+    const root = { name: "window", path: "window", children: [] };
+    const pending = [];
+    try {
+      for (const key of Reflect.ownKeys(window)) {
+        const entry = property(window, key, root.path);
+        const item = entry.item;
+        const standardSymbol = key === "Symbol" || key === "SVGSymbolElement";
+        item.category = !common || !common.has(key) || (item.related && !standardSymbol) ? "candidate" : "common";
+        root.children.push(item);
+        if (entry.target && item.category === "candidate") pending.push(entry);
+      }
+    } catch {
+      root.status = "window の列挙不可";
+    }
+    // 関連名を優先し、その他の追加候補も調査する。
+    pending.sort((a, b) => Number(b.item.related) - Number(a.item.related));
+    for (const entry of pending) traverse(entry.target, entry.item, 0, 0);
+    prototype(window, root, 0, 0);
+    return { stage, time: new Date().toISOString(), baselineAvailable: !!common, root };
+  }
+
+  function element(tag, text, className) {
+    const result = document.createElement(tag);
+    if (text !== undefined) result.textContent = text;
+    if (className) result.className = className;
+    return result;
+  }
+
+  function scan(stage) {
+    const latest = selected === snapshots.length - 1 || !snapshots.length;
+    snapshots.push(inspect(stage));
+    if (latest || stage === "手動") {
+      selected = snapshots.length - 1;
+      expanded.clear();
+    }
+    render();
+  }
+
+  function matches(item, query) {
+    return [item.path, item.type, item.reference].some(value => value?.toLowerCase().includes(query));
+  }
+
+  function render() {
+    const snapshot = snapshots[selected];
+    const entries = snapshot.root.children;
+    const query = byId("query").value.trim().toLowerCase();
+    const history = byId("history");
+    history.replaceChildren();
+    snapshots.forEach((record, index) => {
+      const button = element("button", record.stage);
+      button.append(element("time", new Date(record.time).toLocaleTimeString("ja-JP")));
+      button.setAttribute("aria-pressed", index === selected);
+      button.onclick = () => {
+        selected = index;
+        expanded.clear();
+        render();
+      };
+      history.append(button);
+    });
+    const filters = byId("filters");
+    filters.replaceChildren();
+    const groups = [
+      ["candidate", "追加候補", entries.filter(item => item.category === "candidate")],
+      ["common", "共通", entries.filter(item => item.category === "common")],
+      ["all", "すべて", entries]
+    ];
+    for (const [key, label, group] of groups) {
+      const button = element("button", label);
+      button.append(element("span", group.length, "count"));
+      button.setAttribute("aria-pressed", filter === key);
+      button.onclick = () => {
+        filter = key;
+        render();
+      };
+      filters.append(button);
+    }
+    const tree = byId("tree");
+    tree.replaceChildren();
+    const visible = new Set();
+    function find(item) {
+      let hit = matches(item, query);
+      for (const child of item.children || []) if (find(child)) hit = true;
+      if (hit) visible.add(item);
+      return hit;
+    }
+    const group = groups.find(([key]) => key === filter)[2];
+    const results = query ? group.filter(find) : group;
+    const explanation = snapshot.baselineAvailable
+      ? "空の iframe と名前を照合。共通項目は標準 API の目安です。追加候補の内部を調査し、関連名を強調します。"
+      : "iframe との照合不可。全項目を追加候補として表示します。";
+    byId("note").textContent = snapshot.root.status || explanation;
+    if (!results.length) tree.append(element("p", "該当する項目はありません", "empty"));
+    let rowCount = 0;
+    for (const item of results) draw(item, 0);
+
+    function draw(item, level) {
+      const autoOpen = !!query && item.children?.some(child => visible.has(child));
+      const open = expanded.has(item.path) !== !!autoOpen;
+      const row = element("button", undefined, "row");
+      row.style.setProperty("--indent", Math.min(level, 6) * 14 + "px");
+      row.setAttribute("aria-expanded", !!open);
+      const label = element("span", item.name || '""', "name");
+      if (item.related) {
+        label.replaceChildren(element("mark", item.name));
+      }
+      const kind = item.method ? "function(" + (item.arity ?? "?") + ")" : item.type || "不明";
+      const flags = item.reference ? "参照" : item.descriptor
+        ? (item.descriptor.enumerable ? "列挙可" : "列挙不可") : "";
+      row.append(element("span", "›", "arrow"), label, element("span", kind, "kind"), element("span", flags, "flags"));
+      row.onclick = () => {
+        if (expanded.has(item.path)) expanded.delete(item.path);
+        else expanded.add(item.path);
+        render();
+        const rows = tree.querySelectorAll(".row");
+        rows[index]?.focus({ preventScroll: true });
+      };
+      const index = rowCount++;
+      tree.append(row);
+      if (!open) return;
+      const detail = element("div", undefined, "detail");
+      detail.append(element("code", item.path));
+      if (item.descriptor) {
+        const flags = Object.entries(item.descriptor).map(([key, value]) => key + "=" + value);
+        detail.append(element("p", flags.join(" · ")));
+      }
+      if (item.method) detail.append(element("p", "Function.length = " + (item.arity ?? "取得不可")));
+      if (item.reference) detail.append(element("p", "参照先 " + item.reference));
+      if (item.status) detail.append(element("p", item.status));
+      tree.append(detail);
+      for (const child of item.children || []) {
+        if (!query || visible.has(child)) draw(child, level + 1);
+      }
+    }
+  }
+
+  byId("query").oninput = () => {
+    expanded.clear();
+    render();
+  };
+  byId("rescan").onclick = () => scan("手動");
+  const dialog = byId("export");
+  const output = byId("output");
+  byId("json").onclick = () => {
+    output.value = JSON.stringify({ limits, snapshots }, null, 2);
+    byId("feedback").textContent = "";
+    dialog.showModal();
+  };
+  byId("close").onclick = () => dialog.close();
+  byId("download").onclick = () => {
+    const url = URL.createObjectURL(new Blob([output.value], { type: "application/json" }));
+    const link = element("a");
+    link.href = url;
+    link.download = "kusabit-interface.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  byId("copy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(output.value);
+      byId("feedback").textContent = "コピーしました";
+    } catch {
+      output.focus();
+      output.select();
+      byId("feedback").textContent = "自動コピーできませんでした。選択したテキストをコピーしてください。";
+    }
+  };
+
+  scan("読み込み時");
+  window.addEventListener("load", () => {
+    scan("読み込み完了");
+    setTimeout(() => scan("3秒後"), 3000);
+  }, { once: true });
+})();
+</script>
+</body>
+</html>
