@@ -1,7 +1,7 @@
 import { TESTNET, createAggregate, createTransfer, inspectSigned, verifySignature } from "./payload.js";
 
 const byId = id => document.getElementById(id);
-const report = { page: "behavior/1", startedAt: new Date().toISOString(), userAgent: navigator.userAgent, detection: {}, records: [] };
+const report = { page: "behavior/2", startedAt: new Date().toISOString(), userAgent: navigator.userAgent, detection: {}, records: [] };
 const elapsed = start => Math.round(performance.now() - start);
 const mask = value => typeof value === "string" && value.length > 10 ? value.slice(0, 4) + "…" + value.slice(-4) : value;
 const kusabit = () => window.catapult;
@@ -59,7 +59,7 @@ function render() {
 
 function describeError(error) {
   if (error === null || typeof error !== "object") return { type: typeof error, value: String(error) };
-  return { type: error.constructor?.name, name: error.name, message: error.message, code: error.code, keys: Object.keys(error) };
+  return { type: error.constructor?.name, name: error.name, message: error.message, code: error.code, reason: error.reason, keys: Object.keys(error) };
 }
 
 // 1回の呼び出しを記録する。応答がない場合も「応答待ち」として結果に残る。
@@ -137,11 +137,26 @@ const sssSign = payload => {
   return sss().requestSign();
 };
 
+function readJson(id) {
+  try {
+    byId("feedback-" + id).textContent = "";
+    return JSON.parse(byId(id).value);
+  } catch {
+    byId("feedback-" + id).textContent = "JSON ではないため実行しませんでした";
+    byId(id).focus();
+  }
+}
+
+const requestPermissions = args =>
+  call("requestPermissions", () => kusabit().requestPermissions(...args), value => ({ types: types(value), value }), { arguments: args });
+
 const tasks = {
   kusabitSource: () => call("関数の定義", () => {
     const api = kusabit();
-    return Object.fromEntries(Object.getOwnPropertyNames(api).filter(key => typeof api[key] === "function")
-      .map(key => [key, Function.prototype.toString.call(api[key]).slice(0, 4000)]));
+    const functions = Object.getOwnPropertyNames(api).filter(key => typeof api[key] === "function").map(key => [key, api[key]]);
+    // ウォレットからの応答や状態の更新がどう届くかを知るため、定義だけを読む。
+    if (typeof window.__catapultReceive === "function") functions.push(["__catapultReceive", window.__catapultReceive]);
+    return Object.fromEntries(functions.map(([key, value]) => [key, Function.prototype.toString.call(value).slice(0, 8000)]));
   }, value => value),
   async kusabitRead() {
     for (const name of ["getActiveAccount", "refreshActiveAccount"]) await call(name, () => kusabit()[name](), summarizeAccount);
@@ -150,8 +165,8 @@ const tasks = {
   kusabitTransfer: () => signTransaction("Kusabit Wallet 転送", kusabitAccount, createTransfer, kusabitSign),
   kusabitAggregate: () => signTransaction("Kusabit Wallet アグリゲート v3", kusabitAccount, createAggregate, kusabitSign),
   kusabitData: () => sign("Kusabit Wallet データ署名", kusabitAccount, (account, extra) => {
-    const data = "アダプタ調査 " + Date.now();
-    return call("Kusabit Wallet データ署名", () => kusabit().requestSignData(data, { description: "アダプタの動作調査" }), async value => ({
+    const data = "adapter research " + Date.now();
+    return call("Kusabit Wallet データ署名", () => kusabit().requestSignData(data, { description: "adapter research" }), async value => ({
       types: types(value),
       prefix: value?.prefix,
       originalDataMatches: value?.originalData === data,
@@ -159,16 +174,10 @@ const tasks = {
       signatureValid: await verifySignature(account.publicKey, value?.signature, new TextEncoder().encode(value?.prefix + value?.originalData))
     }), extra);
   }),
-  async kusabitPermissions() {
-    let argument;
-    try {
-      argument = JSON.parse(byId("permissions").value);
-    } catch {
-      byId("permissions").focus();
-      byId("status").textContent = "requestPermissions に渡す値が JSON ではありません";
-      return;
-    }
-    await call("requestPermissions", () => kusabit().requestPermissions(argument), value => ({ types: types(value), value }), { argument });
+  kusabitPermissionsNone: () => requestPermissions([]),
+  kusabitPermissions() {
+    const argument = readJson("permissions");
+    if (argument !== undefined) return requestPermissions([argument]);
   },
   sssConnect: () => call("requestSSS", () => window.requestSSS(), value => value),
   sssRead: () => call("SSS アカウント", sssAccount, summarizeAccount),
