@@ -1,7 +1,7 @@
 import { TESTNET, createAggregate, createTransfer, inspectSigned, verifySignature } from "./payload.js";
 
 const byId = id => document.getElementById(id);
-const report = { page: "behavior/2", startedAt: new Date().toISOString(), userAgent: navigator.userAgent, detection: {}, records: [] };
+const report = { page: "behavior/3", startedAt: new Date().toISOString(), userAgent: navigator.userAgent, detection: {}, records: [] };
 const elapsed = start => Math.round(performance.now() - start);
 const mask = value => typeof value === "string" && value.length > 10 ? value.slice(0, 4) + "…" + value.slice(-4) : value;
 const kusabit = () => window.catapult;
@@ -147,8 +147,15 @@ function readJson(id) {
   }
 }
 
-const requestPermissions = args =>
-  call("requestPermissions", () => kusabit().requestPermissions(...args), value => ({ types: types(value), value }), { arguments: args });
+// 接続状態が変わるかを知るため、呼び出しの前後でアカウントを取得できるかも記録する。
+async function requestPermissions(args) {
+  const account = timing => call("getActiveAccount（" + timing + "）", kusabitAccount, summarizeAccount);
+  await account("requestPermissions の前");
+  await call("requestPermissions", () => kusabit().requestPermissions(...args), value => ({ types: types(value), value }), { arguments: args });
+  await account("直後");
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  await account("1秒後");
+}
 
 const tasks = {
   kusabitSource: () => call("関数の定義", () => {
