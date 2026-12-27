@@ -35,7 +35,7 @@ Kusabit Wallet は KeyStone の後継で、API は `window.catapult` に公開�
 | `getCurrentNetwork` | `() => NetworkInfo` | 実機 |
 | `refreshActiveAccount` | `() => AccountInfo` | 実機 |
 | `refreshNetwork` | `() => NetworkInfo` | 実機 |
-| `requestPermissions` | `(permissions?: unknown) => Promise<void>` | 実機。`permissions` の形式は不明 |
+| `requestPermissions` | `(permissions?: unknown) => Promise<void>` | 実機。`permissions` は省略できる |
 | `requestSignTransaction` | `(payloadHex: string) => Promise<string>`。署名済みペイロードの Hex を返す | 実機 |
 | `requestSignData` | `(data: string, options: { description: string }) => Promise<SignedData>` | KeyStone。実機では失敗した |
 
@@ -57,7 +57,7 @@ interface SignedData { originalData: string; signature: string; signerPublicKey:
 - `window.catapult` と `isKusabistWallet` は、サイトの接続状態によらず検出できる。
 - 未接続の状態で `getActiveAccount` を呼ぶと、`code: "Unauthorized"`、`reason: "Call requestPermissions first"` の例外になる。`refreshActiveAccount` も同じ処理を使う（関数の定義による）。
 - `refreshActiveAccount` と `refreshNetwork` は、ウォレットに最新の状態を要求したうえで、その応答を待たずに手元の値を返す。変更は次回以降の呼び出しに反映される（関数の定義による）。
-- `requestPermissions` は引数を省略すると `null` を渡し、成功しても値を返さない。接続済みの状態では、`[]` を渡しても引数を省略しても、画面を開かずにすぐ成功した。
+- `requestPermissions` は引数を省略すると `null` を渡し、成功しても値を返さない。未接続の状態で引数なしで呼ぶと接続の確認画面が開き、許可すると直後からアカウントを取得できる。拒否すると `code: "UserRejected"` で reject され、未接続のままとなる。接続済みの状態では、画面を開かずにすぐ成功する。
 - symbol-sdk v3 の形式の転送とアグリゲート v3 に署名でき、105バイト目以降は入力と一致し、署名も有効だった。
 - 失敗は、`code` を持つ `Error` で reject される。`reason` は付く場合と付かない場合がある。
 - 署名画面を閉じる方法は、承認か拒否だけである。拒否すると `code: "UserRejected"` で reject される。
@@ -148,7 +148,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 
 ### 4.2 `connect`
 
-- Kusabit Wallet：アカウントを取得して返す。`Unauthorized` の場合だけ `requestPermissions()` を引数なしで呼び、成功したら取得し直す。それでも取得できなければ `NOT_CONNECTED` とする。
+- Kusabit Wallet：アカウントを取得して返す。`Unauthorized` の場合だけ `requestPermissions()` を引数なしで呼び、成功したら取得し直す。拒否された場合は `USER_REJECTED`、許可後も取得できない場合は `NOT_CONNECTED` とする。
 - SSS：`window.SSS` があればアカウントを返す。なければ `requestSSS()` で案内を表示し、最大3秒待つ。それでも連携されなければ `NOT_CONNECTED` とする。ユーザーが許可するとページが再読み込みされるため、アプリは読み込み後に再度 `connect` を呼ぶ。
 
 ### 4.3 `getAccount` / `getNetwork`
@@ -188,7 +188,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | `INVALID_RESPONSE` | ウォレットの応答の形式が不正 |
 | `RESULT_MISMATCH` | 署名結果が要求した内容またはアカウントと一致しない |
 
-`USER_REJECTED` は、Kusabit Wallet の `code: "UserRejected"` から変換する。SSS には拒否を伝える仕組みがないため、アプリは `SIGN_FAILED` も拒否の可能性があるものとして扱う。接続の拒否でも同じコードが返るかは未確認である。
+`USER_REJECTED` は、Kusabit Wallet の `code: "UserRejected"` から変換する。SSS には拒否を伝える仕組みがないため、アプリは `SIGN_FAILED` も拒否の可能性があるものとして扱う。
 
 ## 6. 安全上の条件
 
@@ -207,6 +207,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | `window.SSS` が遅れて現れる | `connect` がアカウントを返す |
 | SSS が未連携のまま | `NOT_CONNECTED` |
 | Kusabit Wallet が最初に `Unauthorized` を返す | `requestPermissions` を1回呼んだ後にアカウントを返す |
+| Kusabit Wallet で接続を拒否 | `USER_REJECTED`。再度 `connect` を呼べる |
 | 同じ未署名ペイロードを両ウォレットで署名 | 同じ形の結果が返る |
 | SSS が前回の別トランザクションの署名を返す | `RESULT_MISMATCH` |
 | 要求時と異なるアカウントで署名される | `RESULT_MISMATCH` |
@@ -221,7 +222,6 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 
 | 対象 | 確認すること | 影響箇所 |
 | --- | --- | --- |
-| Kusabit Wallet | 未接続の状態で `requestPermissions()` を呼ぶと、アカウントを取得できるようになるか。ならない場合は、ユーザーが接続する方法 | 4.2 |
 | Kusabit Wallet 0.0.2 | `requestSignData` の引数、戻り値、署名対象のバイト列。初版の完了条件には含めない | 3.3 |
 | SSS | 配布中の版の挙動が、参照したソースと同じか | 3.2 |
 | SSS | symbol-sdk v3 で作成したアグリゲート v3 が、版を変えずに署名されるか。参照したソースの SSS は内部で symbol-sdk 2.0.4 を使い、この SDK を単体で動かすと版が 2 に変わった。実機でも変わる場合は `RESULT_MISMATCH` になる | 4.4 |
