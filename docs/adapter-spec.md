@@ -260,7 +260,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 
 ## 8. 未確認事項
 
-次は、調査ページ `research/behavior/` などとテストネットのアカウントを使い、実機で確認する。アダプタ自体の動作も、両ウォレットの実機では未確認であり、`research/adapter/` で確認する。結果が本書と異なる場合は該当箇所を改訂する。
+次は、調査ページ `research/behavior/` などとテストネットのアカウントを使い、実機で確認する。アダプタ自体の動作は、SSS の実機では `research/adapter/` で確認済み（接続、取得、転送・アグリゲート v3・データへの署名、`SIGN_FAILED`、`BUSY`）。Kusabit Wallet の実機では未確認である。結果が本書と異なる場合は該当箇所を改訂する。
 
 | 対象 | 確認すること | 影響箇所 |
 | --- | --- | --- |
