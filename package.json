@@ -29,5 +29,6 @@
     "@types/node": "^26.6.12",
     "symbol-sdk": "^3.3.3",
     "typescript": "^7.1.2"
-  }
+  },
+  "license": "Apache-2.0"
 }
