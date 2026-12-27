@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- ウォレットの注入スクリプトを妨げないよう、CSP は設定しない。 -->
+<title>kusabit-sss-adapter | 実機確認</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #162e39;
+  --muted: #566d76;
+  --line: #dbe4e6;
+  --accent: #006e65;
+  --tint: #e4f5ef;
+  font: 15px/1.6 system-ui, sans-serif;
+  color: var(--ink);
+  background: #f3f7f7;
+}
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+header { background: #102f39; color: white; padding: 18px 0 }
+header p { color: #c5e9e4 }
+.wrap { width: min(760px, 92%); margin: auto }
+main { padding: 20px 0 48px; display: grid; gap: 16px }
+main > * { min-width: 0 }
+h1 { font-size: 21px }
+h2 { font-size: 16px }
+p { font-size: 13px; color: var(--muted) }
+section { background: white; border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px }
+section > * { min-width: 0 }
+.actions { display: flex; flex-wrap: wrap; gap: 8px }
+button, select, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; background: white; min-height: 44px; padding: 8px 14px }
+select, input { font-size: 16px; width: 100% }
+button { font-weight: 600; font-size: 14px; cursor: pointer }
+button:disabled { opacity: .45; cursor: default }
+.primary { background: var(--accent); border-color: var(--accent); color: white }
+:focus-visible { outline: 3px solid #1da994; outline-offset: 2px }
+label { display: grid; gap: 4px; font-size: 13px; font-weight: 600 }
+#status { font-weight: 600; color: var(--ink) }
+#log { display: grid; gap: 8px }
+details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px }
+details[data-state=pending] { border-color: #d29b2c; background: #fff9e8 }
+details[data-state=error] { border-color: #c9695f; background: #fdf3f2 }
+summary { cursor: pointer; font-size: 13px; font-weight: 600; overflow-wrap: anywhere }
+pre, textarea { font: 12px/1.5 ui-monospace, "SFMono-Regular", Consolas, monospace }
+pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere }
+textarea { width: 100%; height: 200px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #f8fafa; color: inherit }
+</style>
+
+</head>
+<body>
+<header><div class="wrap">
+  <h1>kusabit-sss-adapter 実機確認</h1>
+  <p>アダプタを通して、ウォレットへの接続と署名を確認します。</p>
+</div></header>
+<main class="wrap">
+  <section>
+    <h2>はじめに</h2>
+    <p>テストネットのアカウントに切り替えてから使ってください。署名は、テストネット以外では実行しません。</p>
+    <p>署名するのは、自分宛てでモザイクなしのトランザクションです。このページは署名結果をアナウンスせず、結果を外部へ送信しません。</p>
+    <p id="status" role="status">ウォレットを検出しています…</p>
+    <label id="choice" hidden>使うウォレット<select id="wallet"></select></label>
+    <div class="actions"><button id="detect">もう一度検出する</button></div>
+  </section>
+
+  <section>
+    <h2>確認</h2>
+    <p>上から順に実行してください。SSS が未連携の場合は、ページを右クリックして「Link to SSS」を選び、再読み込みします。</p>
+    <div class="actions">
+      <button disabled data-run="connect">1. 接続する</button>
+      <button disabled data-run="read">2. アカウントとネットワークを取得</button>
+      <button disabled data-run="transfer">3. 転送に署名</button>
+      <button disabled data-run="aggregate">4. アグリゲート v3 に署名</button>
+      <button disabled data-run="data">5. データに署名</button>
+    </div>
+    <label>署名するデータ
+      <input id="data" value="アダプタの確認" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <p>「3」は、承認のほかに拒否も試してください。SSS は、署名画面を閉じてから約60秒後に失敗となります。Kusabit Wallet は、署名画面のままホームに戻るか画面をロックするとフリーズするため、避けてください。</p>
+  </section>
+
+  <section>
+    <h2>結果</h2>
+    <p>アドレスと公開鍵は一部を伏せ、アカウント名と署名は記録しません。ページを再読み込みすると消えます。</p>
+    <div id="log"></div>
+    <div class="actions">
+      <button id="copy" class="primary">結果をコピー</button>
+      <button id="download">ダウンロード</button>
+    </div>
+    <p id="feedback" role="status"></p>
+    <textarea id="output" readonly aria-label="結果の JSON" spellcheck="false"></textarea>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
