@@ -54,7 +54,8 @@ interface SignedData { originalData: string; signature: string; signerPublicKey:
 実機で確認した挙動は次のとおり。
 
 - アカウントとネットワークの取得は同期的に値を返す。アドレスはハイフンなし、公開鍵は大文字の Hex である。
-- ウォレットがアカウントを渡していない状態で `getActiveAccount` と `refreshActiveAccount` を呼ぶと、`code: "Unauthorized"`、`reason: "Call requestPermissions first"` の例外になる（関数の定義による。発生は未確認）。
+- `window.catapult` と `isKusabistWallet` は、サイトの接続状態によらず検出できる。
+- 未接続の状態で `getActiveAccount` を呼ぶと、`code: "Unauthorized"`、`reason: "Call requestPermissions first"` の例外になる。`refreshActiveAccount` も同じ処理を使う（関数の定義による）。
 - `refreshActiveAccount` と `refreshNetwork` は、ウォレットに最新の状態を要求したうえで、その応答を待たずに手元の値を返す。変更は次回以降の呼び出しに反映される（関数の定義による）。
 - `requestPermissions` は引数を省略すると `null` を渡し、成功しても値を返さない。取得が可能な状態で `[]` を渡すと、すぐに成功した。
 - symbol-sdk v3 の形式の転送とアグリゲート v3 に署名でき、105バイト目以降は入力と一致し、署名も有効だった。
@@ -220,8 +221,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 
 | 対象 | 確認すること | 影響箇所 |
 | --- | --- | --- |
-| Kusabit Wallet | 未許可の状態で `requestPermissions()` を引数なしで呼び、許可の直後にアカウントを取得できるか | 4.2 |
-| Kusabit Wallet | 接続を拒否した時の応答 | 5 |
+| Kusabit Wallet | 未許可の状態で `requestPermissions()` を引数なしで呼び、許可の直後にアカウントを取得できるか。拒否した時の応答 | 4.2、5 |
 | Kusabit Wallet 0.0.2 | `requestSignData` の引数、戻り値、署名対象のバイト列。初版の完了条件には含めない | 3.3 |
 | SSS | 配布中の版の挙動が、参照したソースと同じか | 3.2 |
 | SSS | symbol-sdk v3 で作成したアグリゲート v3 が、版を変えずに署名されるか。参照したソースの SSS は内部で symbol-sdk 2.0.4 を使い、この SDK を単体で動かすと版が 2 に変わった。実機でも変わる場合は `RESULT_MISMATCH` になる | 4.4 |
