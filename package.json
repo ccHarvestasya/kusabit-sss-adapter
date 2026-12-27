@@ -5,7 +5,7 @@
   "description": "Kusabit Wallet と SSS Extension を同じ API で使うためのアダプタ",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ccHarvestasya/kusabit.git"
+    "url": "git+https://github.com/ccHarvestasya/kusabit-sss-adapter.git"
   },
   "type": "module",
   "sideEffects": false,

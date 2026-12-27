@@ -42,7 +42,7 @@ Kusabit Wallet と SSS での確認は実機が必要。実施していない場
 
 - ビルドや外部ライブラリを必要としない構成を保つ。
 - 調査は端末内で完結させ、結果を外部へ送信しない。
-- 公開中の URL（`/kusabit/research/interface/`、`/kusabit/research/behavior/`）を保つ。
+- 公開中の URL（`/kusabit-sss-adapter/research/interface/`、`/kusabit-sss-adapter/research/behavior/`）を保つ。
 - `interface/`：検出したメソッドや Getter を実行せず、プロパティの値を記録しない。署名・送金・接続承認を行わない。
 - `behavior/`：ユーザーがボタンを押したときだけメソッドを実行する。署名はテストネットの、自分宛てでモザイクなしのトランザクションとデータに限り、アナウンスしない。アカウント名と署名を結果に記録せず、アドレスと公開鍵は一部を伏せる。
 

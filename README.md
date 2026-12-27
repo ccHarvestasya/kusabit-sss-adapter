@@ -15,7 +15,7 @@ allow-git=root
 ```
 
 ```sh
-npm install github:ccHarvestasya/kusabit
+npm install github:ccHarvestasya/kusabit-sss-adapter
 ```
 
 インストール時に `prepare` のスクリプトを止めたという警告が出ることがありますが、ビルド済みのファイルが入るため、許可しなくても使えます。
@@ -68,8 +68,8 @@ Kusabit Wallet と SSS の仕様を調べるためのページです。アダプ
 
 | ページ | 調べる内容 |
 | --- | --- |
-| [インターフェース調査](https://ccharvestasya.github.io/kusabit/research/interface/) | Kusabit Wallet の内蔵ブラウザが `window` に公開する名前と型。メソッドは実行しません |
-| [動作調査](https://ccharvestasya.github.io/kusabit/research/behavior/) | Kusabit Wallet と SSS のメソッドを実行したときの応答 |
+| [インターフェース調査](https://ccharvestasya.github.io/kusabit-sss-adapter/research/interface/) | Kusabit Wallet の内蔵ブラウザが `window` に公開する名前と型。メソッドは実行しません |
+| [動作調査](https://ccharvestasya.github.io/kusabit-sss-adapter/research/behavior/) | Kusabit Wallet と SSS のメソッドを実行したときの応答 |
 
 GitHub Pages は `main` ブランチのルートを公開します。調査ページにビルドや外部ライブラリは不要です。
 
