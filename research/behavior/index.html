@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- ウォレットの注入スクリプトを妨げて調査結果を変えないよう、CSP は設定しない。 -->
+<title>Kusabit Wallet・SSS | 動作調査</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #162e39;
+  --muted: #566d76;
+  --line: #dbe4e6;
+  --accent: #006e65;
+  --tint: #e4f5ef;
+  font: 15px/1.6 system-ui, sans-serif;
+  color: var(--ink);
+  background: #f3f7f7;
+}
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+header { background: #102f39; color: white; padding: 18px 0 }
+header p { color: #c5e9e4 }
+.wrap { width: min(760px, 92%); margin: auto }
+main { padding: 20px 0 48px; display: grid; gap: 16px }
+main > * { min-width: 0 }
+h1 { font-size: 21px }
+h2 { font-size: 16px }
+p { font-size: 13px; color: var(--muted) }
+section { background: white; border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px }
+section > * { min-width: 0 }
+.actions { display: flex; flex-wrap: wrap; gap: 8px }
+button, select, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; background: white; min-height: 44px; padding: 8px 14px }
+select, input { font-size: 16px; width: 100% }
+button { font-weight: 600; font-size: 14px; cursor: pointer }
+button:disabled { opacity: .45; cursor: default }
+.primary { background: var(--accent); border-color: var(--accent); color: white }
+:focus-visible { outline: 3px solid #1da994; outline-offset: 2px }
+label { display: grid; gap: 4px; font-size: 13px; font-weight: 600 }
+#status { font-weight: 600; color: var(--ink) }
+#log { display: grid; gap: 8px }
+details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px }
+details[data-state=pending] { border-color: #d29b2c; background: #fff9e8 }
+details[data-state=error] { border-color: #c9695f; background: #fdf3f2 }
+summary { cursor: pointer; font-size: 13px; font-weight: 600; overflow-wrap: anywhere }
+pre, textarea { font: 12px/1.5 ui-monospace, "SFMono-Regular", Consolas, monospace }
+pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere }
+textarea { width: 100%; height: 200px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #f8fafa; color: inherit }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Kusabit Wallet・SSS 動作調査</h1>
+  <p>アダプタの仕様を確定するため、ウォレットの機能を実際に呼び出して応答を調べます。</p>
+</div></header>
+<main class="wrap">
+  <section>
+    <h2>はじめに</h2>
+    <p>テストネットのアカウントに切り替えてから使ってください。署名の調査は、テストネット以外では実行しません。</p>
+    <p>署名するのは、自分宛てでモザイクなしのトランザクションです。このページは署名結果をアナウンスせず、結果を外部へ送信しません。</p>
+    <p id="status" role="status">ウォレットを検出しています…</p>
+  </section>
+
+  <section id="kusabit">
+    <h2>Kusabit Wallet</h2>
+    <p>上から順に実行してください。</p>
+    <div class="actions">
+      <button data-run="kusabitSource">1. 関数の定義を表示</button>
+      <button data-run="kusabitRead">2. アカウントとネットワークを取得</button>
+      <button data-run="kusabitTransfer">3. 転送に署名</button>
+      <button data-run="kusabitAggregate">4. アグリゲート v3 に署名</button>
+      <button data-run="kusabitData">5. データに署名</button>
+    </div>
+    <label>requestPermissions に渡す値（JSON）
+      <input id="permissions" value="[]" autocomplete="off" autocapitalize="off" spellcheck="false">
+    </label>
+    <p>引数の仕様は不明です。「1」の結果で形式を確認してから実行してください。</p>
+    <div class="actions"><button data-run="kusabitPermissions">6. requestPermissions を呼び出す</button></div>
+  </section>
+
+  <section id="sss">
+    <h2>SSS</h2>
+    <p>上から順に実行してください。</p>
+    <div class="actions">
+      <button data-run="sssConnect">1. 連携を要求</button>
+      <button data-run="sssRead">2. アカウントを取得</button>
+      <button data-run="sssTransfer">3. 転送に署名</button>
+      <button data-run="sssAggregate">4. アグリゲート v3 に署名</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>署名時の操作</h2>
+    <label>署名画面で行う操作（結果に記録します）
+      <select id="action">
+        <option>承認する</option>
+        <option>拒否する</option>
+        <option>画面を閉じる</option>
+        <option>90秒放置する</option>
+        <option>アカウントを切り替えて承認する</option>
+      </select>
+    </label>
+    <p>「承認する」の後、「3. 転送に署名」を他の操作でも繰り返すと、失敗時の応答を調べられます。</p>
+    <div class="actions"><button id="release" disabled>応答待ちをやめる</button></div>
+  </section>
+
+  <section>
+    <h2>結果</h2>
+    <p>アドレスと公開鍵は一部を伏せ、アカウント名と署名は記録しません。ページを再読み込みすると消えます。</p>
+    <div id="log"></div>
+    <div class="actions">
+      <button id="copy" class="primary">結果をコピー</button>
+      <button id="download">ダウンロード</button>
+    </div>
+    <p id="feedback" role="status"></p>
+    <textarea id="output" readonly aria-label="結果の JSON" spellcheck="false"></textarea>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
