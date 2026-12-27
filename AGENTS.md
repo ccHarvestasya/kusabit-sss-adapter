@@ -52,4 +52,5 @@ Kusabit Wallet と SSS での確認は実機が必要。実施していない場
 ## Git・公開範囲
 
 - コミットは `git-commit` スキルの手順で作る。メッセージは Conventional Commits 形式の日本語とする。
-- スキル集の更新：`git subtree pull --prefix=.agents https://github.com/ccHarvestasya/.agents.git main --squash`
+- `main` へは直接 push できない（GitHub のルールセットで PR を必須にし、削除と force push を禁止している）。作業ブランチを作って push し、PR を通して反映する。承認は必須にしていない。
+- スキル集の更新：`git subtree pull --prefix=.agents https://github.com/ccHarvestasya/.agents.git main --squash`。作業ブランチで実行し、subtree の履歴を保つため、PR は squash や rebase ではなく merge commit でマージする。
