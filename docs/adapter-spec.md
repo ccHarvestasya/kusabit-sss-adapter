@@ -19,7 +19,7 @@ Web アプリが、Kusabit Wallet の内蔵ブラウザと SSS Extension（以�
 
 | 表記 | 意味 | 根拠 |
 | --- | --- | --- |
-| 実機 | Kusabit Wallet の実機（iOS 18.7、テストネット）で確認した | 調査ページ `research/interface/` と `research/behavior/` の結果 |
+| 実機 | Kusabit Wallet の実機（iOS 27.3.1、テストネット）で確認した | 調査ページ `research/interface/` と `research/behavior/` の結果 |
 | KeyStone | 前身の KeyStone で動作を確認済み。Kusabit Wallet での動作は未確認 | [KeyStone の型定義記事](https://qiita.com/ccHarvestasya/items/23097ff2d33935502f7e) |
 | SSS ソース | 公開ソースで確認した。実機では未確認 | [SSS-Extension](https://github.com/SafelySignSymbol/SSS-Extension) の `68a97e7`（manifest 3.5.0）、[SSS 開発者ガイド](https://github.com/SafelySignSymbol/SSS-Docs)、[sss-module](https://www.npmjs.com/package/sss-module) 1.0.4 |
 
