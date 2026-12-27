@@ -6,8 +6,15 @@ npm には未公開で、パッケージ名 `kusabit-sss-adapter` は仮称で�
 
 ## インストール
 
+npm に公開するまでは、パッケージファイルを作ってインストールします。
+
 ```sh
-npm install github:ccHarvestasya/kusabit
+# このリポジトリで
+npm install
+npm pack
+
+# 使う側のプロジェクトで
+npm install <このリポジトリのパス>/kusabit-sss-adapter-0.1.0.tgz
 ```
 
 ## 使い方
