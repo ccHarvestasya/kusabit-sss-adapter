@@ -75,8 +75,8 @@ function decodeAddress(address: string): Uint8Array {
  * 第三者がアナウンスしても受理されないよう、手数料は0、有効期限は常に過去とする。
  */
 export function createDataPayload(data: string, account: WalletAccount): string {
-  const encoded = new TextEncoder().encode(data);
-  if (typeof data !== 'string' || encoded.length < 1 || encoded.length > MAX_DATA_SIZE) {
+  const encoded = new TextEncoder().encode(typeof data === 'string' ? data : '');
+  if (encoded.length < 1 || encoded.length > MAX_DATA_SIZE) {
     throw new WalletAdapterError('INVALID_PAYLOAD', `データは UTF-8 で1〜${MAX_DATA_SIZE}バイトの文字列にしてください`);
   }
   // 不正なサロゲートは別の文字に置き換わり、渡されたデータと異なるものに署名してしまう。

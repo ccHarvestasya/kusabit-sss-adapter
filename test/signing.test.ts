@@ -168,9 +168,22 @@ describe('signData', () => {
 
   test('範囲外や UTF-8 で表せないデータではウォレットを呼ばない', async () => {
     const { wallet, adapter } = await openKusabit();
-    for (const data of ['', 'a'.repeat(1024), 'あ'.repeat(342), '\uD800', 1 as unknown as string]) {
+    for (const data of ['', 'a'.repeat(1024), 'あ'.repeat(342), '\uD800']) {
       await assert.rejects(adapter.signData(data), failsWith('INVALID_PAYLOAD'));
     }
     assert.equal(wallet.requests.length, 0);
+  });
+
+  test('文字列以外は、文字列に変換できない値でも INVALID_PAYLOAD になり、ウォレットを呼ばない', async () => {
+    const values: unknown[] = [undefined, null, 1, ['a'], new String('a'), Symbol('a'), Object.create(null),
+      { toString() { throw new Error('変換してはならない'); } }];
+    for (const open of Object.values(wallets)) {
+      const { wallet, adapter } = await open();
+      for (const data of values) {
+        await assert.rejects(adapter.signData(data as string), failsWith('INVALID_PAYLOAD'));
+      }
+      assert.equal(wallet.requests.length, 0);
+      await adapter.signData('a');
+    }
   });
 });
