@@ -48,4 +48,5 @@ Kusabit Wallet と SSS での確認は実機が必要。実施していない場
 
 ## Git・公開範囲
 
+- コミットは `git-commit` スキルの手順で作る。メッセージは Conventional Commits 形式の日本語とする。
 - スキル集の更新：`git subtree pull --prefix=.agents https://github.com/ccHarvestasya/.agents.git main --squash`
