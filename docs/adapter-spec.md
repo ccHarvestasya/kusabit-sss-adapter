@@ -60,7 +60,8 @@ interface SignedData { originalData: string; signature: string; signerPublicKey:
 - symbol-sdk v3 の形式の転送とアグリゲート v3 に署名でき、105バイト目以降は入力と一致し、署名も有効だった。
 - 失敗は、`code` を持つ `Error` で reject される。`reason` は付く場合と付かない場合がある。
 - 署名を拒否すると `code: "UserRejected"` で reject される。
-- 署名画面を拒否せずに閉じるとフリーズし、応答を確認できない。ウォレット側の問題であり、アダプタでは回避できない。
+- 署名画面を90秒放置しても、時間切れにならず応答待ちが続く。
+- 署名画面を拒否せずに閉じた場合と、署名画面の表示中に画面ロックなどでアプリがバックグラウンドに移った場合は、フリーズして応答を確認できない。ウォレット側の問題であり、アダプタでは回避できない。
 - `requestSignData` に日本語の文字列と `description` を渡すと、画面を開かずに `code: "InvalidRequest"`、`reason: "UnsupportedType"` で失敗した。開発者は、任意のデータへの署名をバージョン 0.0.2 に入れる予定だと X で告知している（2026年12月）。
 
 KeyStone の `requestSignData` の署名対象は、`prefix + originalData` を UTF-8 にしたバイト列である。
@@ -170,7 +171,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 
 ### 4.5 同時実行
 
-署名要求は、ページ内で同時に1件だけとする。処理中の `signTransaction` の呼び出しは、アダプタのインスタンスが違っても `BUSY` とする。ウォレットの処理が完了または失敗したら解除する。ウォレットが応答しない場合は、ページを再読み込みするまで解除しない。応答待ちの間に次の署名を要求すると、どちらの結果か分からなくなるためである。
+署名要求は、ページ内で同時に1件だけとする。処理中の `signTransaction` の呼び出しは、アダプタのインスタンスが違っても `BUSY` とする。ウォレットの処理が完了または失敗したら解除する。アダプタは独自の時間切れを設けず、ウォレットが応答しない場合は、ページを再読み込みするまで解除しない。応答待ちの間に次の署名を要求すると、どちらの結果か分からなくなるためである。
 
 ## 5. エラー
 
@@ -220,7 +221,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | 対象 | 確認すること | 影響箇所 |
 | --- | --- | --- |
 | Kusabit Wallet | 未許可の状態で `requestPermissions()` を引数なしで呼び、許可の直後にアカウントを取得できるか | 4.2 |
-| Kusabit Wallet | 署名画面を放置した時の応答。接続を拒否した時の応答 | 4.5、5 |
+| Kusabit Wallet | 接続を拒否した時の応答 | 5 |
 | Kusabit Wallet 0.0.2 | `requestSignData` の引数、戻り値、署名対象のバイト列。初版の完了条件には含めない | 3.3 |
 | SSS | 配布中の版の挙動が、参照したソースと同じか | 3.2 |
 | SSS | symbol-sdk v3 で作成したアグリゲート v3 が、版を変えずに署名されるか。参照したソースの SSS は内部で symbol-sdk 2.0.4 を使い、この SDK を単体で動かすと版が 2 に変わった。実機でも変わる場合は `RESULT_MISMATCH` になる | 4.4 |
