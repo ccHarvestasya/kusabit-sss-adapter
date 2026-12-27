@@ -75,14 +75,14 @@ KeyStone の `requestSignData` の署名対象は、`prefix + originalData` を 
 | --- | --- |
 | `window.installedSSS` | 拡張機能のスクリプトが読み込まれると `true` になる |
 | `window.isAllowedSSS()` | `window.SSS` があるか（このサイトが連携済みか）を返す |
-| `window.requestSSS()` | 連携済みなら `true`。未連携なら案内を表示して `false` を返す |
+| `window.requestSSS()` | 連携しているかを確認する。連携済みなら `true`、未連携なら `false`（実機で確認）。未連携の場合は画面の隅に3秒間メッセージを出すだけで、連携を許可する画面は開かない |
 | `window.SSS.activeName` / `activeAddress` / `activePublicKey` / `activeNetworkType` | アクティブアカウントの情報 |
 | `window.SSS.setTransactionByPayload(payloadHex)` | 署名対象を登録し、署名画面を開く。戻り値なし |
 | `window.SSS.requestSign()` | 登録済みの対象への署名を待ち、`payload`、`hash`、`signerPublicKey` などを持つオブジェクトを返す |
 
 アダプタで吸収が必要な挙動は次のとおり。
 
-- `window.SSS` はページの読み込みより遅れて現れる。連携はユーザーが拡張機能のメニューから許可し、その際にページが再読み込みされる。
+- `window.SSS` はページの読み込みより遅れて現れる。連携を Web アプリから要求する手段はない。ユーザーがページの右クリックメニューで「Link to SSS」を選ぶか、SSS の設定ページで URL を登録する。右クリックメニューの場合、ページは再読み込みされる。
 - 署名は約60秒で失敗する。拒否を伝える仕組みはなく、署名画面を閉じた場合も時間切れまで待つ。失敗時は `Error` ではなく文字列で reject する。
 - 署名対象がない状態で `requestSign()` を呼ぶと、Promise ではなく `undefined` が返る。
 - 時間切れの後に署名が届くと完了フラグが残り、次の要求に前回の署名が返る可能性がある。
@@ -149,7 +149,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 ### 4.2 `connect`
 
 - Kusabit Wallet：アカウントを取得して返す。`Unauthorized` の場合だけ `requestPermissions()` を引数なしで呼び、成功したら取得し直す。拒否された場合は `USER_REJECTED`、許可後も取得できない場合は `NOT_CONNECTED` とする。
-- SSS：`window.SSS` があればアカウントを返す。なければ `requestSSS()` で案内を表示し、最大3秒待つ。それでも連携されなければ `NOT_CONNECTED` とする。ユーザーが許可するとページが再読み込みされるため、アプリは読み込み後に再度 `connect` を呼ぶ。
+- SSS：`window.SSS` があればアカウントを返す。なければ `requestSSS()` で連携を確認し、`window.SSS` が遅れて現れる場合に備えて最大3秒待つ。それでもなければ `NOT_CONNECTED` とする。アプリは「Link to SSS」での連携方法をユーザーに案内し、ページの再読み込み後に再度 `connect` を呼ぶ。
 
 ### 4.3 `getAccount` / `getNetwork`
 
