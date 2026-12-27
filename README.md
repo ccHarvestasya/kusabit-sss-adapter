@@ -1,8 +1,56 @@
 # Kusabit Wallet・SSS アダプタ
 
-Kusabit Wallet と SSS を簡単に使えるようにするアダプタを作成するプロジェクトです。
+Kusabit Wallet と [SSS Extension](https://github.com/SafelySignSymbol/SSS-Extension) を、同じ API で使うためのアダプタです。TypeScript の型定義を含み、実行時に依存するパッケージはありません。
 
-アダプタは未実装です。仕様の草案は [docs/adapter-spec.md](docs/adapter-spec.md) にあります。
+npm には未公開で、パッケージ名 `kusabit-sss-adapter` は仮称です。詳しい動作は[外部仕様](docs/adapter-spec.md)を参照してください。
+
+## インストール
+
+```sh
+npm install github:ccHarvestasya/kusabit
+```
+
+## 使い方
+
+```ts
+import { detectWallets, WalletAdapterError } from 'kusabit-sss-adapter';
+
+const [wallet] = await detectWallets();
+if (!wallet) throw new Error('対応するウォレットがありません');
+
+try {
+  const account = await wallet.connect();
+
+  // symbol-sdk v3 でシリアライズした未署名トランザクションの Hex を渡す
+  const { payload } = await wallet.signTransaction(unsignedPayload);
+
+  // 1〜1023バイトの文字列に署名する
+  const signed = await wallet.signData('example.com:使い捨ての値');
+} catch (error) {
+  if (error instanceof WalletAdapterError && error.code === 'USER_REJECTED') {
+    // ユーザーが拒否した
+  } else {
+    throw error;
+  }
+}
+```
+
+- 署名済みトランザクションのアナウンスは、アプリで行います。
+- `signData` は、データを入れた期限切れの転送に署名します。署名画面には転送として表示されるため、事前にユーザーへ説明してください。結果はアナウンスせず、受け取った側で symbol-sdk v3 を使って検証します。検証する項目は[外部仕様の 4.5](docs/adapter-spec.md#45-signdata) にあります。
+- SSS は、アプリから連携を要求できません。`NOT_CONNECTED` になったら、ページを右クリックして「Link to SSS」を選ぶようユーザーに案内してください。
+- SSS は拒否を通知しません。署名をやめた場合も、約60秒後に `SIGN_FAILED` になります。
+- Kusabit Wallet は、署名画面のままホームに戻るか画面をロックするとフリーズします。
+
+## 開発
+
+Node.js 24 以降を使います。
+
+```sh
+npm install
+npm run typecheck
+npm test
+npm run build
+```
 
 ## 調査ページ
 
@@ -13,7 +61,7 @@ Kusabit Wallet と SSS の仕様を調べるためのページです。アダプ
 | [インターフェース調査](https://ccharvestasya.github.io/kusabit/research/interface/) | Kusabit Wallet の内蔵ブラウザが `window` に公開する名前と型。メソッドは実行しません |
 | [動作調査](https://ccharvestasya.github.io/kusabit/research/behavior/) | Kusabit Wallet と SSS のメソッドを実行したときの応答 |
 
-GitHub Pages は `main` ブランチのルートを公開します。ビルドや外部ライブラリは不要です。
+GitHub Pages は `main` ブランチのルートを公開します。調査ページにビルドや外部ライブラリは不要です。
 
 ## 動作調査の使い方
 
