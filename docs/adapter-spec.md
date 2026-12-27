@@ -9,8 +9,8 @@ Web アプリが、Kusabit Wallet の内蔵ブラウザと SSS Extension（以�
 
 | 区分 | 内容 |
 | --- | --- |
-| 対象 | ウォレットの検出、接続、アカウント取得、ネットワーク取得、トランザクション署名 |
-| 対象外 | データ署名（現時点で使えるウォレットがないため。3.3）、トランザクションの作成、ハッシュ計算、アナウンス、秘密鍵の取り扱い、連署、メッセージの暗号化・復号、SSS の認証トークン |
+| 対象 | ウォレットの検出、接続、アカウント取得、ネットワーク取得、トランザクション署名、データ署名 |
+| 対象外 | トランザクションの作成（データ署名用の転送を除く）、ハッシュ計算、アナウンス、秘密鍵の取り扱い、連署、メッセージの暗号化・復号、SSS の認証トークン |
 
 ## 2. 根拠と確度
 
@@ -61,6 +61,7 @@ interface SignedData { originalData: string; signature: string; signerPublicKey:
 - symbol-sdk v3 の形式の転送とアグリゲート v3 に署名でき、105バイト目以降は入力と一致し、署名も有効だった。
 - 失敗は、`code` を持つ `Error` で reject される。`reason` は付く場合と付かない場合がある。
 - 署名画面を閉じる方法は、承認か拒否だけである。拒否すると `code: "UserRejected"` で reject される。
+- 手数料を0、有効期限を過去にした転送にも署名できた。
 - 署名画面を90秒放置しても、時間切れにならず応答待ちが続く。
 - 署名画面の表示中に、ホームへ戻る操作や画面ロックでアプリがバックグラウンドに移ると、フリーズして応答を確認できない。ウォレット側の問題であり、アダプタでは回避できない。
 - `requestSignData` に日本語の文字列と `description` を渡すと、画面を開かずに `code: "InvalidRequest"`、`reason: "UnsupportedType"` で失敗した。開発者は、任意のデータへの署名をバージョン 0.0.2 に入れる予定だと X で告知している（2026年12月）。
@@ -104,9 +105,9 @@ KeyStone の `requestSignData` の署名対象は、`prefix + originalData` を 
 | アカウント取得 | `refreshActiveAccount` | `active*` プロパティ |
 | ネットワーク取得 | `refreshNetwork` | `activeNetworkType` のみ |
 | トランザクション署名 | `requestSignTransaction` | `setTransactionByPayload` と `requestSign` |
-| データ署名（対象外） | `requestSignData` はあるが使えない | 機能なし |
+| データ署名 | トランザクション署名で代用 | トランザクション署名で代用 |
 
-データ署名は、Kusabit Wallet 0.0.2 の公開後に実機で引数、戻り値、署名対象のバイト列を確認し、Kusabit Wallet 専用の機能として追加する。
+データ署名は、データを入れた転送への署名で代用する（4.5）。両ウォレットの実機で署名できることを確認した。Kusabit Wallet 0.0.2 で `requestSignData` が使えるようになっても、結果の形式を両ウォレットでそろえるため、初版の `signData` では使用しない。
 
 ## 4. アダプタの公開 API
 
@@ -134,12 +135,18 @@ interface SignedTransactionResult {
   signerPublicKey: string;  // payload から取り出した署名者の公開鍵
 }
 
+interface SignedDataResult {
+  payload: string;          // データを入れた署名済み転送の Hex・大文字
+  signerPublicKey: string;
+}
+
 interface WalletAdapter {
   readonly type: WalletType;
   connect(): Promise<WalletAccount>;
   getAccount(): Promise<WalletAccount>;
   getNetwork(): Promise<WalletNetwork>;
   signTransaction(payload: string): Promise<SignedTransactionResult>;
+  signData(data: string): Promise<SignedDataResult>;
 }
 
 function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[]>;
@@ -178,9 +185,33 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 
 アダプタはアナウンスしない。ハッシュは SSS しか返さないため結果に含めず、必要ならアプリが symbol-sdk で計算する。
 
-### 4.5 同時実行
+### 4.5 `signData`
 
-署名要求は、ページ内で同時に1件だけとする。処理中の `signTransaction` の呼び出しは、アダプタのインスタンスが違っても `BUSY` とする。ウォレットの処理が完了または失敗したら解除する。アダプタは独自の時間切れを設けず、ウォレットが応答しない場合は、ページを再読み込みするまで解除しない。応答待ちの間に次の署名を要求すると、どちらの結果か分からなくなるためである。
+データを平文メッセージに入れた転送を作り、`signTransaction` と同じ手順で署名と確認を行う。転送は次の内容で固定する。
+
+| 項目 | 値 |
+| --- | --- |
+| 種別 | 転送 v1。ネットワークはアカウントと同じ |
+| 宛先 | 署名するアカウント自身 |
+| モザイク | なし |
+| メッセージ | `0x00` に続けて、データの UTF-8 |
+| 手数料 | 0 |
+| 有効期限 | 1（ネットワークの開始から1ミリ秒後。常に期限切れ） |
+
+- 期限切れにするのは、署名済みの転送を第三者がアナウンスしても受理されないようにするためである。アプリもアナウンスしない。
+- データは UTF-8 で1〜1023バイトとする（メッセージの上限1024バイトから先頭の1バイトを除いた長さ）。範囲外は `INVALID_PAYLOAD` とし、ウォレットを呼び出さない。
+- 署名画面には転送として表示される。アプリは、送金ではなくデータへの署名であることを事前に説明する。
+
+署名を受け取った側は、symbol-sdk v3 で次をすべて確認する。
+
+1. 転送の各項目が上の表と一致し、メッセージが期待するデータと一致すること。
+2. 宛先が `signerPublicKey` から求めたアドレスと一致し、署名が有効であること。
+
+本人確認に使う場合は、サーバーが発行した使い捨ての値、サイトのドメイン、発行時刻をデータに含め、サーバーで一致と未使用を確認する。含めない場合、過去の署名や他サイト向けの署名を使い回される。
+
+### 4.6 同時実行
+
+署名要求は、ページ内で同時に1件だけとする。処理中の `signTransaction` と `signData` の呼び出しは、アダプタのインスタンスが違っても `BUSY` とする。ウォレットの処理が完了または失敗したら解除する。アダプタは独自の時間切れを設けず、ウォレットが応答しない場合は、ページを再読み込みするまで解除しない。応答待ちの間に次の署名を要求すると、どちらの結果か分からなくなるためである。
 
 ## 5. エラー
 
@@ -190,7 +221,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | --- | --- |
 | `NOT_CONNECTED` | ウォレットが未連携、またはアカウントを取得できない |
 | `BUSY` | 別の署名要求を処理中 |
-| `INVALID_PAYLOAD` | 入力のペイロードが不正、またはネットワークが異なる |
+| `INVALID_PAYLOAD` | 入力のペイロードまたはデータが不正、またはネットワークが異なる |
 | `USER_REJECTED` | ユーザーが署名または接続を拒否した。Kusabit Wallet のみ |
 | `SIGN_FAILED` | 拒否と判別できない理由で署名が得られなかった。SSS では拒否と時間切れも含む |
 | `INVALID_RESPONSE` | ウォレットの応答の形式が不正 |
@@ -222,6 +253,8 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | ネットワークが異なるペイロード | `INVALID_PAYLOAD`。ウォレットは呼ばれない |
 | Kusabit Wallet が `UserRejected` で reject | `USER_REJECTED`。続けて次の署名を要求できる |
 | ウォレットが文字列で reject、同期例外、`undefined` | `SIGN_FAILED` の `WalletAdapterError` |
+| 両ウォレットで同じアカウントが同じデータに `signData` | 署名を除いて同じペイロードになり、symbol-sdk v3 で署名を検証できる |
+| `signData` に空文字列または1024バイト以上のデータ | `INVALID_PAYLOAD`。ウォレットは呼ばれない |
 | 署名中に次の署名を要求 | `BUSY`。先の要求は影響を受けない |
 
 ## 8. 未確認事項
@@ -231,7 +264,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | 対象 | 確認すること | 影響箇所 |
 | --- | --- | --- |
 | Kusabit Wallet 0.0.2 | `requestSignData` の引数、戻り値、署名対象のバイト列。初版の完了条件には含めない | 3.3 |
-| 両方 | データをメッセージに入れた転送への署名で、データ署名を代用できるか。手数料を0、有効期限を過去にして、アナウンスされても受理されない形にする。SSS では署名できた。Kusabit Wallet でもできれば、データ署名を対象に加えるか決める | 1、3.3 |
+| テストネット | `signData` で作った署名済みの転送が、アナウンスしても期限切れで拒否されるか | 4.5 |
 
 次は実装の開始前に決める。
 
