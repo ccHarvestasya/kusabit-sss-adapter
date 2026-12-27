@@ -73,6 +73,7 @@ Kusabit Wallet と SSS の仕様を調べるためのページです。アダプ
 | [インターフェース調査](https://ccharvestasya.github.io/kusabit-sss-adapter/research/interface/) | Kusabit Wallet の内蔵ブラウザが `window` に公開する名前と型。メソッドは実行しません |
 | [動作調査](https://ccharvestasya.github.io/kusabit-sss-adapter/research/behavior/) | Kusabit Wallet と SSS のメソッドを実行したときの応答 |
 | [アダプタの実機確認](https://ccharvestasya.github.io/kusabit-sss-adapter/research/adapter/) | アダプタを通した接続、トランザクション署名、データ署名 |
+| [ディープリンクの確認](https://ccharvestasya.github.io/kusabit-sss-adapter/research/deeplink/) | リンクから開く Kusabit Wallet の画面。解析の結果は[ディープリンク調査](docs/deeplink.md)にあります |
 
 GitHub Pages は `main` ブランチのルートを公開します。調査ページにビルドや外部ライブラリは不要です。`src/` を変更したときは、`npm run build:research` で実機確認ページのアダプタ（`research/adapter/lib/`）を更新します。
 

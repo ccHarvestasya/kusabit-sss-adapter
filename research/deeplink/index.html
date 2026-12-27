@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kusabit Wallet | ディープリンクの確認</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #162e39;
+  --muted: #566d76;
+  --line: #dbe4e6;
+  --accent: #006e65;
+  font: 15px/1.6 system-ui, sans-serif;
+  color: var(--ink);
+  background: #f3f7f7;
+}
+* { box-sizing: border-box }
+body, h1, h2, h3, p { margin: 0 }
+header { background: #102f39; color: white; padding: 18px 0 }
+header p { color: #c5e9e4 }
+.wrap { width: min(760px, 92%); margin: auto }
+main { padding: 20px 0 48px; display: grid; gap: 16px }
+main > *, section > * { min-width: 0 }
+h1 { font-size: 21px }
+h2 { font-size: 16px }
+h3 { font-size: 14px }
+p { font-size: 13px; color: var(--muted) }
+section { background: white; border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px }
+.cases { display: grid; gap: 12px }
+.case { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 8px; min-width: 0 }
+.results { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.actions { display: flex; flex-wrap: wrap; gap: 8px }
+button, select, input, .open { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; background: white; min-height: 44px; padding: 8px 14px }
+select, input { font-size: 16px; width: 100% }
+button, .open { font-weight: 600; font-size: 14px; cursor: pointer }
+.open { display: inline-flex; align-items: center; justify-content: center; text-decoration: none }
+.open, .primary { background: var(--accent); border-color: var(--accent); color: white }
+.open:not([href]) { opacity: .45; cursor: default }
+:focus-visible { outline: 3px solid #1da994; outline-offset: 2px }
+label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; min-width: 0 }
+.error { color: #a13328 }
+code, textarea { font: 12px/1.5 ui-monospace, "SFMono-Regular", Consolas, monospace }
+code { overflow-wrap: anywhere }
+textarea { width: 100%; height: 200px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #f8fafa; color: inherit }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>ディープリンクの確認</h1>
+  <p>リンクから Kusabit Wallet のどの画面が開くかを、実機で確認します。</p>
+</div></header>
+<main class="wrap">
+  <section>
+    <h2>はじめに</h2>
+    <p>Kusabit Wallet を入れたスマートフォンの、Chrome や Safari で開いてください。Kusabit の内蔵ブラウザでは確認できません。</p>
+    <p>アプリにアカウントを用意し、テストネットに切り替えておきます。リンクごとに、アプリを終了した状態と起動中の状態の両方で試し、結果を選びます。</p>
+    <p>「予想」は Android 版 0.0.1 の解析によるもので、実機では未確認です。</p>
+  </section>
+
+  <section>
+    <h2>画面を開く</h2>
+    <div class="cases" data-group="screen"></div>
+  </section>
+
+  <section>
+    <h2>送金画面に値を渡す</h2>
+    <p>送金はしないでください。画面に値が入ることを確かめたら、戻って閉じます。宛先は自分のテストネットのアドレスにします。</p>
+    <label>宛先（テストネットのアドレス）
+      <input id="address" placeholder="T から始まる39文字" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </label>
+    <p id="address-error" class="error" role="status"></p>
+    <label>モザイク ID（初期値はテストネットの XYM）
+      <input id="mosaic" value="72C0212E67A08BCE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </label>
+    <p id="mosaic-error" class="error" role="status"></p>
+    <div class="cases" data-group="send"></div>
+  </section>
+
+  <section>
+    <h2>dApp を開く</h2>
+    <p>dApp の URL を受け取る処理は、解析では見つかっていません。URL が無視されることを確かめます。</p>
+    <div class="cases" data-group="dapp"></div>
+    <p>比較用のサンプル dApp は <a href="https://demo.kusabist.one/">https://demo.kusabist.one/</a> です。Kusabit で開くには、Kusabi タブで URL を入力するか QR コードを読み取ります。</p>
+    <div class="actions"><button id="copy-dapp">サンプル dApp の URL をコピー</button></div>
+    <p id="dapp-feedback" role="status"></p>
+  </section>
+
+  <section>
+    <h2>結果</h2>
+    <p>選んだ結果はこの端末のブラウザに保存し、外部へ送信しません。入力したアドレスとモザイク ID は、保存も記録もしません。</p>
+    <div class="actions">
+      <button id="copy" class="primary">結果をコピー</button>
+      <button id="reset">結果を消す</button>
+    </div>
+    <p id="feedback" role="status"></p>
+    <textarea id="output" readonly aria-label="結果の JSON" spellcheck="false"></textarea>
+  </section>
+</main>
+<script>
+'use strict';
+
+const DAPP_URL = 'https://demo.kusabist.one/';
+const STORAGE_KEY = 'kusabit-deeplink-results';
+const STATES = { closed: 'アプリ終了時', running: 'アプリ起動中' };
+const RESULTS = { '': '未確認', expected: '予想どおり', different: '予想と違う', 'not-opened': 'アプリが開かない' };
+
+const address = document.getElementById('address');
+const mosaic = document.getElementById('mosaic');
+const output = document.getElementById('output');
+const feedback = document.getElementById('feedback');
+
+// pattern は結果に残す形。url は実際のリンクで、入力が正しくないときは null を返す。
+const link = (id, group, title, url, expected) => ({ id, group, title, pattern: url, url: () => url, expected });
+const cases = [
+  link('wallet', 'screen', 'ウォレット', 'kusabit:///', 'ウォレット画面が開く'),
+  link('assets', 'screen', '資産', 'kusabit://assets', '資産画面が開く'),
+  link('contacts', 'screen', '連絡先', 'kusabit://contacts', '連絡先画面が開く'),
+  link('dapps', 'screen', 'dApps', 'kusabit://dapps', 'dApps 画面（Kusabi タブ）が開く'),
+  link('settings', 'screen', '設定', 'kusabit://settings', '設定画面が開く'),
+  link('settings-network', 'screen', '設定：ネットワーク', 'kusabit://settings?page=network', 'ネットワークの設定が開く'),
+  link('settings-accounts', 'screen', '設定：アカウント', 'kusabit://settings?page=accounts', 'アカウントの設定が開く'),
+  link('settings-language', 'screen', '設定：言語', 'kusabit://settings?page=language', '言語の設定が開く'),
+  link('expo-scheme', 'screen', '開発用スキーム', 'exp+kusabit://dapps', 'dApps 画面が開く。アプリでの利用は勧めない'),
+  {
+    id: 'send-to', group: 'send', title: '宛先だけを渡す',
+    pattern: 'kusabit:///?sendTo=<address>',
+    url: () => sendUrl(true, false),
+    expected: '宛先が入った送金画面が開く',
+  },
+  {
+    id: 'send-mosaic', group: 'send', title: 'モザイクだけを渡す',
+    pattern: 'kusabit:///?sendMosaic=<mosaicId>',
+    url: () => sendUrl(false, true),
+    expected: 'モザイクが選ばれた送金画面が開く。持っていないモザイクは選ばれない可能性がある',
+  },
+  {
+    id: 'send-both', group: 'send', title: '宛先とモザイクを渡す',
+    pattern: 'kusabit:///?sendTo=<address>&sendMosaic=<mosaicId>',
+    url: () => sendUrl(true, true),
+    expected: '宛先とモザイクが入った送金画面が開く',
+  },
+  link('dapp-url', 'dapp', 'dApps 画面に URL を渡す', `kusabit://dapps?url=${encodeURIComponent(DAPP_URL)}`,
+    'dApps 画面は開くが、サンプル dApp は開かない'),
+];
+
+function readAddress() {
+  const value = address.value.replace(/[-\s]/g, '').toUpperCase();
+  return /^T[A-Z2-7]{38}$/.test(value) ? value : null;
+}
+
+function readMosaic() {
+  const value = mosaic.value.trim().toUpperCase();
+  return /^[0-9A-F]{16}$/.test(value) ? value : null;
+}
+
+function sendUrl(withAddress, withMosaic) {
+  const params = new URLSearchParams();
+  if (withAddress) {
+    const value = readAddress();
+    if (!value) return null;
+    params.set('sendTo', value);
+  }
+  if (withMosaic) {
+    const value = readMosaic();
+    if (!value) return null;
+    params.set('sendMosaic', value);
+  }
+  return `kusabit:///?${params}`;
+}
+
+// 保存領域を使えないブラウザでも、リンクの確認は続けられるようにする。
+function load() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+}
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(results));
+  } catch {
+    feedback.textContent = '結果を保存できません。ページを閉じる前にコピーしてください。';
+  }
+}
+let results = load();
+
+function element(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+const rows = cases.map((item) => {
+  const open = element('a', { className: 'open', textContent: '開く' });
+  open.setAttribute('aria-label', `${item.title}を開く`);
+  const code = element('code');
+  const selects = Object.entries(STATES).map(([state, label]) => {
+    const select = element('select', {}, ...Object.entries(RESULTS).map(([value, text]) => new Option(text, value)));
+    select.addEventListener('change', () => {
+      results[item.id] = { ...results[item.id], [state]: select.value };
+      save();
+      renderOutput();
+    });
+    return { state, select, label: element('label', {}, label, select) };
+  });
+  document.querySelector(`[data-group="${item.group}"]`).append(
+    element('div', { className: 'case' },
+      element('h3', { textContent: item.title }),
+      code,
+      element('p', { textContent: `予想：${item.expected}` }),
+      open,
+      element('div', { className: 'results' }, ...selects.map(({ label }) => label)),
+    ),
+  );
+  return { item, open, code, selects };
+});
+
+function renderLinks() {
+  for (const { item, open, code } of rows) {
+    const url = item.url();
+    code.textContent = url ?? item.pattern;
+    if (url) open.href = url;
+    else open.removeAttribute('href');
+  }
+  document.getElementById('address-error').textContent =
+    address.value && !readAddress() ? 'T から始まる39文字のテストネットのアドレスを入力してください。' : '';
+  document.getElementById('mosaic-error').textContent =
+    readMosaic() ? '' : 'モザイク ID を16桁の16進数で入力してください。';
+}
+
+function renderResults() {
+  for (const { item, selects } of rows) {
+    for (const { state, select } of selects) select.value = results[item.id]?.[state] ?? '';
+  }
+}
+
+function renderOutput() {
+  output.value = JSON.stringify({
+    userAgent: navigator.userAgent,
+    results: cases.map(({ id, pattern }) => ({
+      id,
+      url: pattern,
+      closed: results[id]?.closed || 'untested',
+      running: results[id]?.running || 'untested',
+    })),
+  }, null, 2);
+}
+
+async function copy(text, done, feedback) {
+  try {
+    await navigator.clipboard.writeText(text);
+    feedback.textContent = done;
+  } catch {
+    feedback.textContent = 'コピーできませんでした。文字列を選択してコピーしてください。';
+  }
+}
+
+address.addEventListener('input', renderLinks);
+mosaic.addEventListener('input', renderLinks);
+document.getElementById('copy').addEventListener('click', () => copy(output.value, '結果をコピーしました。', feedback));
+document.getElementById('copy-dapp').addEventListener('click', () => copy(DAPP_URL, 'サンプル dApp の URL をコピーしました。', document.getElementById('dapp-feedback')));
+document.getElementById('reset').addEventListener('click', () => {
+  results = {};
+  save();
+  renderResults();
+  renderOutput();
+  feedback.textContent = '結果を消しました。';
+});
+
+renderLinks();
+renderResults();
+renderOutput();
+</script>
+</body>
+</html>
