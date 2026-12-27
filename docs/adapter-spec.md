@@ -57,7 +57,7 @@ interface SignedData { originalData: string; signature: string; signerPublicKey:
 - `window.catapult` と `isKusabistWallet` は、サイトの接続状態によらず検出できる。
 - 未接続の状態で `getActiveAccount` を呼ぶと、`code: "Unauthorized"`、`reason: "Call requestPermissions first"` の例外になる。`refreshActiveAccount` も同じ処理を使う（関数の定義による）。
 - `refreshActiveAccount` と `refreshNetwork` は、ウォレットに最新の状態を要求したうえで、その応答を待たずに手元の値を返す。変更は次回以降の呼び出しに反映される（関数の定義による）。
-- `requestPermissions` は引数を省略すると `null` を渡し、成功しても値を返さない。`[]` を渡した場合も引数を省略した場合も、画面を開かずにすぐ成功した。このため、成功しても接続されたとは限らない。
+- `requestPermissions` は引数を省略すると `null` を渡し、成功しても値を返さない。接続済みの状態では、`[]` を渡しても引数を省略しても、画面を開かずにすぐ成功した。
 - symbol-sdk v3 の形式の転送とアグリゲート v3 に署名でき、105バイト目以降は入力と一致し、署名も有効だった。
 - 失敗は、`code` を持つ `Error` で reject される。`reason` は付く場合と付かない場合がある。
 - 署名画面を閉じる方法は、承認か拒否だけである。拒否すると `code: "UserRejected"` で reject される。
