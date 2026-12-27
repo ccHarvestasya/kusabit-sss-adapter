@@ -1,7 +1,7 @@
 # Kusabit Wallet・SSS アダプタ 外部仕様
 
 - 状態：初版（2026-12-27 承認）。実装は `src/`、確認条件のテストは `test/`。
-- 配布形式：TypeScript の型定義を含む ES Modules の npm パッケージ。パッケージ名は仮に `kusabit-sss-adapter` とする。
+- 配布形式：TypeScript の型定義を含む ES Modules の パッケージ `kusabit-sss-adapter`。npm には公開せず、GitHub からインストールする。
 - 対象読者：アダプタの実装者と、アダプタを使う Web アプリの開発者。
 
 ## 1. 目的と範囲
@@ -11,7 +11,7 @@ Web アプリが、Kusabit Wallet の内蔵ブラウザと SSS Extension（以�
 | 区分 | 内容 |
 | --- | --- |
 | 対象 | ウォレットの検出、接続、アカウント取得、ネットワーク取得、トランザクション署名、データ署名 |
-| 対象外 | トランザクションの作成（データ署名用の転送を除く）、ハッシュ計算、アナウンス、秘密鍵の取り扱い、連署、メッセージの暗号化・復号、SSS の認証トークン |
+| 対象外 | Kusabit Wallet と SSS 以外のウォレット、トランザクションの作成（データ署名用の転送を除く）、ハッシュ計算、アナウンス、秘密鍵の取り扱い、連署、メッセージの暗号化・復号、SSS の認証トークン |
 
 ## 2. 根拠と確度
 
@@ -266,5 +266,3 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | --- | --- | --- |
 | Kusabit Wallet 0.0.2 | `requestSignData` の引数、戻り値、署名対象のバイト列。初版の完了条件には含めない | 3.3 |
 | テストネット | `signData` で作った署名済みの転送が、アナウンスしても期限切れで拒否されるか | 4.5 |
-
-パッケージ名は、npm に公開する前に決める。

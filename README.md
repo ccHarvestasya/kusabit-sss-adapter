@@ -2,20 +2,23 @@
 
 Kusabit Wallet と [SSS Extension](https://github.com/SafelySignSymbol/SSS-Extension) を、同じ API で使うためのアダプタです。TypeScript の型定義を含み、実行時に依存するパッケージはありません。
 
-npm には未公開で、パッケージ名 `kusabit-sss-adapter` は仮称です。詳しい動作は[外部仕様](docs/adapter-spec.md)を参照してください。
+詳しい動作は[外部仕様](docs/adapter-spec.md)を参照してください。
 
 ## インストール
 
-npm に公開するまでは、パッケージファイルを作ってインストールします。
+npm には公開していません。GitHub からインストールします。
+
+npm 12 以降は Git からのインストールを標準で禁止しているため、使う側のプロジェクトの `.npmrc` に次の1行を加えます。`root` は、自分の `package.json` に直接書いた Git の依存だけを許可する指定です。
+
+```ini
+allow-git=root
+```
 
 ```sh
-# このリポジトリで
-npm install
-npm pack
-
-# 使う側のプロジェクトで
-npm install <このリポジトリのパス>/kusabit-sss-adapter-0.1.0.tgz
+npm install github:ccHarvestasya/kusabit
 ```
+
+インストール時に `prepare` のスクリプトを止めたという警告が出ることがありますが、ビルド済みのファイルが入るため、許可しなくても使えます。
 
 ## 使い方
 

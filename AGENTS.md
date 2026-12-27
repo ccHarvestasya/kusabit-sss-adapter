@@ -3,7 +3,7 @@
 ## 対象と責務
 
 - このリポジトリの責務：Kusabit Wallet と SSS を簡単に使えるようにするアダプタを作成する。
-- 作業対象：アダプタ（`src/`、`test/`）と文書（`README.md`、`docs/`）。npm パッケージとして作り、パッケージ名 `kusabit-sss-adapter` は仮称。
+- 作業対象：アダプタ（`src/`、`test/`）と文書（`README.md`、`docs/`）。パッケージ名は `kusabit-sss-adapter`。npm には公開せず、GitHub からインストールして使う。
 - `research/` はウォレットの調査用ページ。`interface/` は公開される名前と型を調べ、`behavior/` はメソッドを実行して応答を調べる。アダプタ本体には含めない。
 - `.agents/` は https://github.com/ccHarvestasya/.agents を Git Subtree で取り込んだもの。スキルの変更は上流で行い、このリポジトリでは直接編集しない。
 
@@ -35,7 +35,8 @@ Kusabit Wallet と SSS での確認は実機が必要。実施していない場
 - トランザクションは symbol-sdk v3 の形式で扱う。symbol-sdk v2 は使用しない。
 - アダプタに実行時の依存パッケージを加えない。symbol-sdk はテストだけで使う。
 - アダプタの動作を変えるときは、`docs/adapter-spec.md` とテストも更新する。
-- `package.json` の `private` は、npm への公開が決まるまで外さない。
+- 対応するウォレットは Kusabit Wallet と SSS だけとし、他のウォレットへの拡張を見込んだ抽象化を加えない。
+- npm に公開しないため、`package.json` の `private` を外さない。GitHub からのインストール時にビルドするため、`prepare` を残す。
 
 以下は `research/` に適用する。
 
