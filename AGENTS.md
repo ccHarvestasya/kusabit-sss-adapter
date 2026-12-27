@@ -53,4 +53,7 @@ Kusabit Wallet と SSS での確認は実機が必要。実施していない場
 
 - コミットは `git-commit` スキルの手順で作る。メッセージは Conventional Commits 形式の日本語とする。
 - `main` へは直接 push できない（GitHub のルールセットで PR を必須にし、削除と force push を禁止している）。作業ブランチを作って push し、PR を通して反映する。承認は必須にしていない。PR はスカッシュでマージする。
-- スキル集の更新：`git subtree pull --prefix=.agents https://github.com/ccHarvestasya/.agents.git main --squash`。作業ブランチで実行する。スカッシュコミットのメッセージに `git-subtree-dir:` と `git-subtree-split:` の行を残さない（次回の更新で取り込みの基点を誤認するため）。
+- PR のタイトルと本文は、スカッシュコミットの件名と本文の初期値になる。履歴に残る文章として書く。
+  - タイトル：コミットメッセージと同じく Conventional Commits 形式の日本語とする。
+  - 本文：変更の理由と内容、実施した検証と未確認の事項を簡潔に書く。`Co-Authored-By:` などのトレーラーを残す場合は、本文の末尾にも書く。
+- スキル集の更新：`git subtree pull --prefix=.agents https://github.com/ccHarvestasya/.agents.git main --squash`。作業ブランチで実行する。PR の本文とスカッシュコミットのメッセージに `git-subtree-dir:` と `git-subtree-split:` の行を残さない（次回の更新で取り込みの基点を誤認するため）。
