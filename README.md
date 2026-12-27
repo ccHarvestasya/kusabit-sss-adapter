@@ -15,8 +15,10 @@ allow-git=root
 ```
 
 ```sh
-npm install github:ccHarvestasya/kusabit-sss-adapter
+npm install github:ccHarvestasya/kusabit-sss-adapter#v0.1.0
 ```
+
+`#v0.1.0` は使う版のタグです。省略すると、開発中の `main` が入ります。
 
 インストール時に `prepare` のスクリプトを止めたという警告が出ることがありますが、ビルド済みのファイルが入るため、許可しなくても使えます。
 
