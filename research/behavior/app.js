@@ -1,7 +1,7 @@
-import { TESTNET, createAggregate, createTransfer, inspectSigned, verifySignature } from "./payload.js";
+import { TESTNET, createAggregate, createDataTransfer, createTransfer, inspectSigned, verifySignature } from "./payload.js";
 
 const byId = id => document.getElementById(id);
-const report = { page: "behavior/3", startedAt: new Date().toISOString(), userAgent: navigator.userAgent, detection: {}, records: [] };
+const report = { page: "behavior/4", startedAt: new Date().toISOString(), userAgent: navigator.userAgent, detection: {}, records: [] };
 const elapsed = start => Math.round(performance.now() - start);
 const mask = value => typeof value === "string" && value.length > 10 ? value.slice(0, 4) + "…" + value.slice(-4) : value;
 const kusabit = () => window.catapult;
@@ -181,6 +181,7 @@ const tasks = {
       signatureValid: await verifySignature(account.publicKey, value?.signature, new TextEncoder().encode(value?.prefix + value?.originalData))
     }), extra);
   }),
+  kusabitDataTransfer: () => signTransaction("Kusabit Wallet データ署名の代用", kusabitAccount, createDataTransfer, kusabitSign),
   kusabitPermissionsNone: () => requestPermissions([]),
   kusabitPermissions() {
     const argument = readJson("permissions");
@@ -189,7 +190,8 @@ const tasks = {
   sssConnect: () => call("requestSSS", () => window.requestSSS(), value => value),
   sssRead: () => call("SSS アカウント", sssAccount, summarizeAccount),
   sssTransfer: () => signTransaction("SSS 転送", sssAccount, createTransfer, sssSign),
-  sssAggregate: () => signTransaction("SSS アグリゲート v3", sssAccount, createAggregate, sssSign)
+  sssAggregate: () => signTransaction("SSS アグリゲート v3", sssAccount, createAggregate, sssSign),
+  sssDataTransfer: () => signTransaction("SSS データ署名の代用", sssAccount, createDataTransfer, sssSign)
 };
 
 for (const button of document.querySelectorAll("[data-run]")) button.onclick = () => tasks[button.dataset.run]();

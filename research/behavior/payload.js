@@ -98,6 +98,14 @@ function transaction(type, version, publicKey, body, now) {
 export const createTransfer = ({ address, publicKey }, message, now = Date.now()) =>
   transaction(TRANSFER, 1, publicKey, transferBody(address, message), now);
 
+// データ署名の代用。アナウンスされても受理されないよう、手数料を0、有効期限を過去にする。
+export function createDataTransfer(account, data) {
+  const bytes = fromHex(createTransfer(account, data));
+  bytes.fill(0, 112, HEADER_SIZE);
+  bytes[120] = 1;
+  return toHex(bytes);
+}
+
 export function createAggregate({ address, publicKey }, message, now = Date.now()) {
   const body = transferBody(address, message);
   const size = EMBEDDED_HEADER_SIZE + body.length;
