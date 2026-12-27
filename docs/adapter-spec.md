@@ -10,7 +10,7 @@ Web アプリが、Kusabit Wallet の内蔵ブラウザと SSS Extension（以�
 | 区分 | 内容 |
 | --- | --- |
 | 対象 | ウォレットの検出、接続、アカウント取得、ネットワーク取得、トランザクション署名 |
-| 対象外 | データ署名（使えるウォレットがないため。3.3）、トランザクションの作成、ハッシュ計算、アナウンス、秘密鍵の取り扱い、連署、メッセージの暗号化・復号、SSS の認証トークン |
+| 対象外 | データ署名（現時点で使えるウォレットがないため。3.3）、トランザクションの作成、ハッシュ計算、アナウンス、秘密鍵の取り扱い、連署、メッセージの暗号化・復号、SSS の認証トークン |
 
 ## 2. 根拠と確度
 
@@ -59,7 +59,7 @@ interface SignedData { originalData: string; signature: string; signerPublicKey:
 - `requestPermissions` は引数を省略すると `null` を渡し、成功しても値を返さない。取得が可能な状態で `[]` を渡すと、すぐに成功した。
 - symbol-sdk v3 の形式の転送とアグリゲート v3 に署名でき、105バイト目以降は入力と一致し、署名も有効だった。
 - 失敗は、`code` と `reason` を持つ `Error` で reject される。
-- `requestSignData` に日本語の文字列と `description` を渡すと、画面を開かずに `code: "InvalidRequest"`、`reason: "UnsupportedType"` で失敗した。未実装の可能性が高い（開発元への確認はしていない）。
+- `requestSignData` に日本語の文字列と `description` を渡すと、画面を開かずに `code: "InvalidRequest"`、`reason: "UnsupportedType"` で失敗した。開発者は、任意のデータへの署名をバージョン 0.0.2 に入れる予定だと X で告知している（2026年12月）。
 
 KeyStone の `requestSignData` の署名対象は、`prefix + originalData` を UTF-8 にしたバイト列である。
 
@@ -94,7 +94,7 @@ KeyStone の `requestSignData` の署名対象は、`prefix + originalData` を 
 | トランザクション署名 | `requestSignTransaction` | `setTransactionByPayload` と `requestSign` |
 | データ署名（対象外） | `requestSignData` はあるが使えない | 機能なし |
 
-データ署名は、Kusabit Wallet で使えるようになった時点で追加を検討する。
+データ署名は、Kusabit Wallet 0.0.2 の公開後に実機で引数、戻り値、署名対象のバイト列を確認し、Kusabit Wallet 専用の機能として追加する。
 
 ## 4. アダプタの公開 API
 
@@ -217,6 +217,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | --- | --- | --- |
 | Kusabit Wallet | 未許可の状態で `requestPermissions()` を引数なしで呼び、許可の直後にアカウントを取得できるか | 4.2 |
 | Kusabit Wallet | 拒否時、画面を閉じた時、放置した時の応答。応答がないと `BUSY` が解除されない | 4.5、5 |
+| Kusabit Wallet 0.0.2 | `requestSignData` の引数、戻り値、署名対象のバイト列。初版の完了条件には含めない | 3.3 |
 | SSS | 配布中の版の挙動が、参照したソースと同じか | 3.2 |
 | SSS | symbol-sdk v3 で作成したアグリゲート v3 が、版を変えずに署名されるか。参照したソースの SSS は内部で symbol-sdk 2.0.4 を使い、この SDK を単体で動かすと版が 2 に変わった。実機でも変わる場合は `RESULT_MISMATCH` になる | 4.4 |
 
