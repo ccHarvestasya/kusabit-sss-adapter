@@ -71,6 +71,7 @@ async function call(name, invoke, summarize, extra = {}) {
   try {
     let value = invoke();
     record.returned = typeof value?.then === "function" ? "Promise" : "同期";
+    render();
     value = await value;
     record.ms = elapsed(start);
     record.valueType = value === null ? "null" : typeof value;
