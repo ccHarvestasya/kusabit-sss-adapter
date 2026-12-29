@@ -72,7 +72,7 @@ interface SignedData { version: 1; payload: string; signature: string; signerPub
 
 公式パッケージの挙動は次のとおり（公式）。
 
-- `connect` は、接続済みかによらず `requestPermissions(['account'])` を呼ぶ。接続済みなら確認画面は開かない。
+- `connect` は、接続済みかによらず `requestPermissions(['account'])` を呼ぶ。接続済みなら確認画面は開かない（実機でも、接続済みの `connect` は4ミリ秒で成功した）。
 - ページを開いた直後の `getAccount` は、接続済みでも `null` を返す場合がある。
 - 署名の確認中に接続やアカウントが変わると、応答が返らない場合がある。
 - 失敗は `CatapultError` になり、`code` と `reason` を持つ。元の値は `cause` に入る。
@@ -300,13 +300,18 @@ Kusabit Wallet の失敗では、`cause` に公式パッケージの `CatapultEr
 
 ## 8. 未確認事項
 
-初版（0.1.0）の動作は、両ウォレットの実機とテストネットのアカウントを使い、`research/adapter/` で確認した（2026-12-27）。確認した範囲は、接続、アカウントとネットワークの取得、転送・アグリゲート v3・データへの署名、Kusabit Wallet での署名の拒否（`USER_REJECTED`）、SSS での署名の失敗（`SIGN_FAILED`）と二重の要求（`BUSY`）である。0.2.0 は実機で未確認である。
+初版（0.1.0）の動作は、両ウォレットの実機とテストネットのアカウントを使い、`research/adapter/` で確認した（2026-12-27）。確認した範囲は、接続、アカウントとネットワークの取得、転送・アグリゲート v3・データへの署名、Kusabit Wallet での署名の拒否（`USER_REJECTED`）、SSS での署名の失敗（`SIGN_FAILED`）と二重の要求（`BUSY`）である。
+
+0.2.0 の動作は、同じページで 2026-12-29 に確認した。
+
+| 対象 | 確認した結果 |
+| --- | --- |
+| Kusabit Wallet（iOS、`signData` に未対応の版） | 接続、アカウントとネットワークの取得、転送とアグリゲート v3 への署名が成功した。署名の拒否は `USER_REJECTED`、`signData` は `SIGN_FAILED`（`InvalidRequest: UnsupportedType`）になった。接続済みの `connect` は4ミリ秒で成功した |
+| SSS（Windows の Chrome） | 接続、アカウントとネットワークの取得、転送とアグリゲート v3 への署名、`nonce` を含む `signData` が成功し、署名も有効だった |
 
 次は未確認である。結果が本書と異なる場合は該当箇所を改訂する。
 
 | 対象 | 確認すること | 影響箇所 |
 | --- | --- | --- |
-| Kusabit Wallet 0.0.1 | 公式パッケージを通した接続とトランザクション署名。接続済みのとき `connect` で確認画面が開かないこと。`signData` が `SIGN_FAILED` になること | 4.2、4.4、4.5 |
 | Kusabit Wallet 0.0.2 | `signData` の結果の形式と署名対象のバイト列 | 4.5 |
-| SSS | `nonce` を含むメッセージへの `signData` | 4.5 |
 | テストネット | `signData` で作った署名済みの転送が、アナウンスしても期限切れで拒否されるか | 4.5 |
