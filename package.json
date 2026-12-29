@@ -1,6 +1,6 @@
 {
   "name": "kusabit-sss-adapter",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Kusabit Wallet と SSS Extension を同じ API で使うためのアダプタ",
   "repository": {
@@ -23,7 +23,10 @@
     "test": "node --test \"test/*.test.ts\"",
     "build": "tsc -p tsconfig.build.json",
     "prepare": "npm run build",
-    "build:research": "tsc -p tsconfig.build.json --declaration false --outDir research/adapter/lib"
+    "build:research": "tsc -p tsconfig.build.json --declaration false --outDir research/adapter/lib && mkdir -p research/adapter/lib/catapult-client && cp node_modules/@kusabist/catapult-client/LICENSE node_modules/@kusabist/catapult-client/dist/*.js research/adapter/lib/catapult-client/"
+  },
+  "dependencies": {
+    "@kusabist/catapult-client": "^0.1.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

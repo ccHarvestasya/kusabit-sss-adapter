@@ -7,8 +7,9 @@ export { WalletAdapterError } from './errors.js';
 export async function detectWallets({ timeoutMs = 3000 } = {}) {
     await waitUntil(() => KusabitAdapter.isAvailable() || SssAdapter.isAvailable(), timeoutMs);
     const wallets = [];
-    if (KusabitAdapter.isAvailable())
-        wallets.push(new KusabitAdapter());
+    const kusabit = await KusabitAdapter.open();
+    if (kusabit)
+        wallets.push(kusabit);
     if (SssAdapter.isAvailable())
         wallets.push(new SssAdapter());
     return wallets;

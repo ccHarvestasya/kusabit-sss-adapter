@@ -1,20 +1,27 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
+import { CatapultError } from '@kusabist/catapult-client';
+import { Verifier } from 'symbol-sdk/symbol';
+import { PublicKey, Signature, utils } from 'symbol-sdk';
 import { detectWallets, WalletAdapterError } from '../src/index.ts';
 import type { WalletAdapter, WalletAdapterErrorCode } from '../src/index.ts';
 import {
-  TESTNET, clearPage, createAccount, createAggregate, createKusabit, createSss, createTransfer,
-  isValidSignature, kusabitError, parse, setPage, signPayload,
+  TESTNET, clearPage, createAccount, createAggregate, createKusabit, createSignedDataPayload, createSss, createTransfer,
+  isValidSignature, kusabitError, parse, setPage, signData, signPayload,
 } from './helpers.ts';
 
 const account = createAccount('11');
 const other = createAccount('22');
 const transfer = createTransfer(account, 'hello');
+const nonce = 'abcdefghijklmnopqrst-_';
 
 const failsWith = (code: WalletAdapterErrorCode, cause?: unknown) => (error: unknown) => {
   assert.ok(error instanceof WalletAdapterError);
   assert.equal(error.code, code);
-  if (cause !== undefined) assert.equal(error.cause, cause);
+  if (cause !== undefined) {
+    // Kusabit Wallet の元のエラーは、公式クライアントの CatapultError の cause に入る。
+    assert.equal(error.cause instanceof CatapultError ? error.cause.cause : error.cause, cause);
+  }
   return true;
 };
 
@@ -108,7 +115,7 @@ for (const [name, open] of Object.entries(wallets)) {
       const first = adapter.signTransaction(transfer);
       const [another] = await detectWallets();
       await assert.rejects(another!.signTransaction(transfer), failsWith('BUSY'));
-      await assert.rejects(another!.signData('data'), failsWith('BUSY'));
+      await assert.rejects(another!.signData('data', { nonce }), failsWith('BUSY'));
       approve();
       assert.equal((await first).payload, signPayload(account, transfer));
       assert.equal(wallet.requests.length, 1);
@@ -135,55 +142,95 @@ test('未接続のまま署名すると NOT_CONNECTED', async () => {
   assert.equal(wallet.permissionCalls.length + wallet.requests.length, 0);
 });
 
+test('ウォレットが対象を拒否した理由を区別する', async () => {
+  const { wallet, adapter } = await openKusabit();
+  const cases: [Error, WalletAdapterErrorCode][] = [
+    [kusabitError('InvalidRequest', 'Malformed'), 'INVALID_PAYLOAD'],
+    [kusabitError('InvalidRequest', 'WrongNetwork'), 'INVALID_PAYLOAD'],
+    [kusabitError('InvalidRequest', 'UnsupportedType'), 'SIGN_FAILED'], // 0.0.2 より前の signData
+    [kusabitError('Unauthorized'), 'NOT_CONNECTED'],
+    [kusabitError('Busy'), 'BUSY'],
+    [kusabitError('InternalError'), 'SIGN_FAILED'],
+  ];
+  for (const [error, code] of cases) {
+    wallet.signData = () => Promise.reject(error);
+    await assert.rejects(adapter.signData('data', { nonce }), failsWith(code, error));
+  }
+});
+
 describe('signData', () => {
-  test('両ウォレットで同じ期限切れの転送になり、symbol-sdk v3 で検証できる', async () => {
-    const data = 'example.com:ログイン🔑';
-    const requests = [];
-    for (const open of Object.values(wallets)) {
-      const { wallet, adapter } = await open();
-      const { payload, signerPublicKey } = await adapter.signData(data);
-      requests.push(wallet.requests[0]);
-      assert.equal(signerPublicKey, account.info.publicKey);
-      assert.ok(isValidSignature(payload));
-      const transaction = parse(payload);
-      assert.equal(transaction.constructor.name, 'TransferTransactionV1');
-      assert.equal(transaction.network.value, TESTNET);
-      assert.equal(transaction.fee.value, 0n);
-      assert.equal(transaction.deadline.value, 1n);
-      assert.equal(transaction.mosaics.length, 0);
-      assert.equal(transaction.recipientAddress.toString(), parse(transfer).recipientAddress.toString());
-      assert.equal(transaction.message[0], 0);
-      assert.equal(new TextDecoder().decode(transaction.message.slice(1)), data);
-    }
-    assert.equal(requests[0], requests[1]);
-  });
+  const data = 'example.com:ログイン🔑';
 
-  test('1〜1023バイトを受け付ける', async () => {
-    const { adapter } = await openKusabit();
-    for (const data of ['a', 'a'.repeat(1023), 'あ'.repeat(341), '\uFEFFBOM']) {
-      const { payload } = await adapter.signData(data);
-      assert.equal(new TextDecoder('utf-8', { ignoreBOM: true }).decode(parse(payload).message.slice(1)), data);
-    }
-  });
-
-  test('範囲外や UTF-8 で表せないデータではウォレットを呼ばない', async () => {
+  test('Kusabit Wallet は公式のデータ署名を返す', async () => {
     const { wallet, adapter } = await openKusabit();
-    for (const data of ['', 'a'.repeat(1024), 'あ'.repeat(342), '\uD800']) {
-      await assert.rejects(adapter.signData(data), failsWith('INVALID_PAYLOAD'));
-    }
+    const signed = await adapter.signData(data, { nonce });
+    assert.deepEqual(wallet.dataRequests, [[data, { nonce }]]);
     assert.equal(wallet.requests.length, 0);
+    assert.ok(signed.type === 'kusabit');
+    assert.deepEqual(signed, { type: 'kusabit', ...signData(account, data, nonce) });
+    assert.ok(new Verifier(new PublicKey(signed.signerPublicKey))
+      .verify(utils.hexToUint8(createSignedDataPayload(account, data, nonce)), new Signature(signed.signature)));
   });
 
-  test('文字列以外は、文字列に変換できない値でも INVALID_PAYLOAD になり、ウォレットを呼ばない', async () => {
-    const values: unknown[] = [undefined, null, 1, ['a'], new String('a'), Symbol('a'), Object.create(null),
-      { toString() { throw new Error('変換してはならない'); } }];
-    for (const open of Object.values(wallets)) {
-      const { wallet, adapter } = await open();
-      for (const data of values) {
-        await assert.rejects(adapter.signData(data as string), failsWith('INVALID_PAYLOAD'));
-      }
-      assert.equal(wallet.requests.length, 0);
-      await adapter.signData('a');
+  test('Kusabit Wallet の結果が要求と異なれば RESULT_MISMATCH', async () => {
+    const { wallet, adapter } = await openKusabit();
+    const signed = signData(account, data, nonce);
+    for (const value of [
+      signData(other, data, nonce),
+      signData(account, 'previous', nonce),
+      signData(account, data, nonce.toUpperCase()),
+      { ...signed, payload: createSignedDataPayload(other, data, nonce) },
+      { ...signed, signature: '0'.repeat(128) },
+    ]) {
+      wallet.signData = async () => value;
+      await assert.rejects(adapter.signData(data, { nonce }), failsWith('RESULT_MISMATCH'));
     }
   });
+
+  test('Kusabit Wallet の結果の形式が不正なら INVALID_RESPONSE', async () => {
+    const { wallet, adapter } = await openKusabit();
+    const signed = signData(account, data, nonce);
+    for (const value of ['', {}, { ...signed, version: 2 }, { ...signed, payload: 'ZZ' }, { ...signed, signature: '00' }]) {
+      wallet.signData = async () => value;
+      await assert.rejects(adapter.signData(data, { nonce }), failsWith('INVALID_RESPONSE'));
+    }
+  });
+
+  test('SSS は nonce を含む期限切れの転送になり、symbol-sdk v3 で検証できる', async () => {
+    const { adapter } = await openSss();
+    const { type, payload, signerPublicKey } = await adapter.signData(data, { nonce });
+    assert.equal(type, 'sss');
+    assert.equal(signerPublicKey, account.info.publicKey);
+    assert.ok(isValidSignature(payload));
+    const transaction = parse(payload);
+    assert.equal(transaction.constructor.name, 'TransferTransactionV1');
+    assert.equal(transaction.network.value, TESTNET);
+    assert.equal(transaction.fee.value, 0n);
+    assert.equal(transaction.deadline.value, 1n);
+    assert.equal(transaction.mosaics.length, 0);
+    assert.equal(transaction.recipientAddress.toString(), parse(transfer).recipientAddress.toString());
+    assert.equal(transaction.message[0], 0);
+    assert.equal(new TextDecoder().decode(transaction.message.slice(1)), `${nonce}\n${data}`);
+  });
+
+  for (const [name, open, max] of [['Kusabit Wallet', openKusabit, 2048], ['SSS', openSss, 1000]] as const) {
+    test(`${name} は上限の${max}バイトまで受け付け、不正な値ではウォレットを呼ばない`, async () => {
+      const { wallet, adapter } = await open();
+      const calls = () => wallet.requests.length + ('dataRequests' in wallet ? wallet.dataRequests.length : 0);
+      for (const valid of ['a', 'a'.repeat(max), '\uFEFFBOM']) await adapter.signData(valid, { nonce });
+      assert.equal(calls(), 3);
+      const values: unknown[] = ['', 'a'.repeat(max + 1), '\uD800', undefined, null, 1, ['a'], new String('a'), Symbol('a'),
+        Object.create(null), { toString() { throw new Error('変換してはならない'); } }];
+      for (const value of values) {
+        await assert.rejects(adapter.signData(value as string, { nonce }), failsWith('INVALID_PAYLOAD'));
+      }
+      const options: unknown[] = [undefined, null, {}, { nonce: 1 }, { nonce: 'a'.repeat(21) }, { nonce: 'a'.repeat(65) },
+        { nonce: `${nonce}\n` }, { nonce: `${nonce}=` }];
+      for (const value of options) {
+        await assert.rejects(adapter.signData('a', value as { nonce: string }), failsWith('INVALID_PAYLOAD'));
+      }
+      assert.equal(calls(), 3);
+      await adapter.signData('a', { nonce: 'a'.repeat(64) });
+    });
+  }
 });

@@ -9,7 +9,8 @@ const account = createAccount('11');
 const failsWith = (code: WalletAdapterErrorCode, cause?: unknown) => (error: unknown) => {
   assert.ok(error instanceof WalletAdapterError);
   assert.equal(error.code, code);
-  if (cause !== undefined) assert.equal(error.cause, cause);
+  // Kusabit Wallet の元のエラーは、公式クライアントの CatapultError の cause に入る。
+  if (cause !== undefined) assert.equal((error.cause as Error).cause, cause);
   return true;
 };
 
@@ -49,18 +50,20 @@ describe('detectWallets', () => {
 });
 
 describe('Kusabit Wallet への接続', () => {
-  test('接続済みなら接続を要求せずにアカウントを返す', async () => {
-    const kusabit = createKusabit(account);
+  test('ページを開いた直後でアカウントが届いていなくても、接続できる', async () => {
+    const kusabit = createKusabit(account, { connected: false });
     setPage({ catapult: kusabit.api });
-    assert.deepEqual(await (await detectOne()).connect(), account.info);
-    assert.equal(kusabit.permissionCalls.length, 0);
+    const wallet = await detectOne();
+    await assert.rejects(wallet.getAccount(), failsWith('NOT_CONNECTED'));
+    assert.deepEqual(await wallet.connect(), account.info);
+    assert.deepEqual(await wallet.getAccount(), account.info);
   });
 
-  test('未接続なら引数なしで1回だけ接続を要求する', async () => {
+  test('アカウントの閲覧だけを1回要求する', async () => {
     const kusabit = createKusabit(account, { connected: false });
     setPage({ catapult: kusabit.api });
     assert.deepEqual(await (await detectOne()).connect(), account.info);
-    assert.deepEqual(kusabit.permissionCalls, [[]]);
+    assert.deepEqual(kusabit.permissionCalls, [[['account']]]);
   });
 
   test('拒否は USER_REJECTED になり、もう一度接続できる', async () => {
@@ -115,11 +118,11 @@ describe('アカウントとネットワークの取得', () => {
     setPage({ catapult: kusabit.api });
     const wallet = await detectOne();
     const { address, publicKey } = account.info;
-    kusabit.api.refreshActiveAccount = async () =>
+    kusabit.api.getActiveAccount = () =>
       ({ ...account.info, address: address.match(/.{1,6}/g)!.join('-'), publicKey: publicKey.toLowerCase() });
     assert.deepEqual(await wallet.getAccount(), account.info);
     const other = createAccount('22');
-    kusabit.api.refreshActiveAccount = () => other.info;
+    kusabit.api.getActiveAccount = () => other.info;
     assert.deepEqual(await wallet.getAccount(), other.info);
   });
 
@@ -132,7 +135,7 @@ describe('アカウントとネットワークの取得', () => {
   })) {
     test(`不正なアカウントは INVALID_RESPONSE（${name}）`, async () => {
       const kusabit = createKusabit(account);
-      kusabit.api.refreshActiveAccount = () => value;
+      kusabit.api.getActiveAccount = () => value;
       setPage({ catapult: kusabit.api });
       await assert.rejects((await detectOne()).getAccount(), failsWith('INVALID_RESPONSE'));
     });
@@ -149,7 +152,7 @@ describe('アカウントとネットワークの取得', () => {
       generationHash: '49D6E1CE276A85B70EAFE52349AACCA389302E7A9754BCF1221E79494FC665A4',
       epochAdjustment: 1667250467,
     });
-    kusabit.api.refreshNetwork = () => ({ type: TESTNET });
+    kusabit.api.getCurrentNetwork = () => ({ type: TESTNET });
     await assert.rejects(wallet.getNetwork(), failsWith('INVALID_RESPONSE'));
   });
 

@@ -26,11 +26,28 @@ export interface SignedTransactionResult {
   signerPublicKey: string;
 }
 
-export interface SignedDataResult {
-  /** データを入れた署名済み転送の Hex・大文字。アナウンスしない */
-  payload: string;
-  signerPublicKey: string;
+export interface SignDataOptions {
+  /** 使い回しを防ぐ値。`A-Z a-z 0-9 - _` の22〜64文字。認証に使うときはサーバーが発行する */
+  nonce: string;
 }
+
+/** 形式と検証方法はウォレットごとに異なるため、`type` で見分ける。 */
+export type SignedDataResult =
+  | {
+      type: 'kusabit';
+      version: 1;
+      /** 署名されたバイト列の Hex・大文字。トランザクションではない */
+      payload: string;
+      /** `payload` に対する Ed25519 の署名の Hex・大文字 */
+      signature: string;
+      signerPublicKey: string;
+    }
+  | {
+      type: 'sss';
+      /** nonce、改行、データをメッセージに入れた署名済み転送の Hex・大文字。アナウンスしない */
+      payload: string;
+      signerPublicKey: string;
+    };
 
 export interface WalletAdapter {
   readonly type: WalletType;
@@ -45,8 +62,9 @@ export interface WalletAdapter {
    */
   signTransaction(payload: string): Promise<SignedTransactionResult>;
   /**
-   * データを入れた期限切れの転送に署名する。署名画面には転送として表示される。
-   * @param data UTF-8 で1〜1023バイトの文字列
+   * データに署名する。Kusabit Wallet は公式のデータ署名（0.0.2 以降）を使い、
+   * SSS は期限切れの転送への署名で代用する。SSS の署名画面には転送として表示される。
+   * @param data 空でない文字列。UTF-8 の上限は、Kusabit Wallet が2048バイト、SSS が nonce と改行を合わせて1023バイト
    */
-  signData(data: string): Promise<SignedDataResult>;
+  signData(data: string, options: SignDataOptions): Promise<SignedDataResult>;
 }

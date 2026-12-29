@@ -1,10 +1,10 @@
+import { CatapultError, getWallet } from '@kusabist/catapult-client';
 import { WalletAdapterError } from './errors.js';
-import { checkSignedPayload, checkUnsignedPayload, createDataPayload } from './payload.js';
+import { MAX_KUSABIT_DATA_SIZE, checkData, checkSignedData, checkSignedPayload, checkUnsignedPayload, createDataPayload } from './payload.js';
 import { readAccount, readNetwork } from './response.js';
 const POLL_INTERVAL_MS = 50;
 const SSS_CONNECT_TIMEOUT_MS = 3000;
 const walletWindow = () => globalThis;
-const errorCode = (error) => typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
 const notConnected = (cause) => new WalletAdapterError('NOT_CONNECTED', 'ウォレットに接続していません', { cause });
 /** 条件を満たすか時間切れになるまで待ち、最後の判定を返す。 */
 export async function waitUntil(condition, timeoutMs) {
@@ -21,32 +21,35 @@ export async function waitUntil(condition, timeoutMs) {
 let signing = false;
 class BaseAdapter {
     signTransaction(payload) {
-        return this.#sign(account => checkUnsignedPayload(payload, account));
+        return this.exclusive(account => this.signPayload(checkUnsignedPayload(payload, account), account));
     }
-    signData(data) {
-        return this.#sign(account => createDataPayload(data, account));
-    }
-    async #sign(preparePayload) {
+    /** 署名要求を1件に限り、要求時のアカウントを渡して実行する。 */
+    async exclusive(sign) {
         if (signing)
             throw new WalletAdapterError('BUSY', '別の署名要求を処理しています');
         signing = true;
         try {
-            const account = await this.getAccount();
-            const payload = preparePayload(account);
-            let signed;
-            try {
-                signed = await this.requestSignature(payload);
-            }
-            catch (error) {
-                throw this.toSignError(error);
-            }
-            if (signed === undefined || signed === null)
-                throw this.toSignError(undefined);
-            return checkSignedPayload(signed, payload, account);
+            return await sign(await this.getAccount());
         }
         finally {
             signing = false;
         }
+    }
+    async signPayload(payload, account) {
+        return checkSignedPayload(await this.request(() => this.requestSignature(payload)), payload, account);
+    }
+    /** ウォレットの失敗と、値が返らない場合を WalletAdapterError にそろえる。 */
+    async request(send) {
+        let result;
+        try {
+            result = await send();
+        }
+        catch (error) {
+            throw this.toSignError(error);
+        }
+        if (result === undefined || result === null)
+            throw this.toSignError(undefined);
+        return result;
     }
     toSignError(cause) {
         return new WalletAdapterError('SIGN_FAILED', '署名を得られませんでした', { cause });
@@ -54,54 +57,68 @@ class BaseAdapter {
 }
 export class KusabitAdapter extends BaseAdapter {
     type = 'kusabit';
+    #wallet;
+    constructor(wallet) {
+        super();
+        this.#wallet = wallet;
+    }
     static isAvailable() {
         return walletWindow().catapult?.isKusabistWallet === true;
     }
+    static async open() {
+        const wallet = KusabitAdapter.isAvailable() ? await getWallet({ timeoutMs: 0 }) : null;
+        return wallet && new KusabitAdapter(wallet);
+    }
     async connect() {
+        let account;
         try {
-            return await this.getAccount();
+            account = await this.#wallet.connect();
         }
         catch (error) {
-            if (!(error instanceof WalletAdapterError) || errorCode(error.cause) !== 'Unauthorized')
-                throw error;
+            throw error instanceof CatapultError && error.code === 'UserRejected' ? this.#rejected(error) : notConnected(error);
         }
-        try {
-            await this.#api().requestPermissions();
-        }
-        catch (error) {
-            throw errorCode(error) === 'UserRejected' ? this.#rejected(error) : notConnected(error);
-        }
-        return this.getAccount();
+        return readAccount(account);
     }
     async getAccount() {
-        return readAccount(await this.#read(api => api.refreshActiveAccount()));
+        const account = await this.#read(() => this.#wallet.getAccount());
+        if (account === null)
+            throw notConnected();
+        return readAccount(account);
     }
     async getNetwork() {
-        return readNetwork(await this.#read(api => api.refreshNetwork()));
+        return readNetwork(await this.#read(() => this.#wallet.getNetwork()));
     }
-    async requestSignature(payload) {
-        return this.#api().requestSignTransaction(payload);
+    signData(data, options) {
+        return this.exclusive(async (account) => {
+            const nonce = checkData(data, options, MAX_KUSABIT_DATA_SIZE);
+            const signed = await this.request(() => this.#wallet.signData(data, { nonce }));
+            return checkSignedData(signed, data, nonce, account);
+        });
+    }
+    requestSignature(payload) {
+        return this.#wallet.signTransaction(payload);
     }
     toSignError(cause) {
-        if (errorCode(cause) === 'UserRejected')
-            return this.#rejected(cause);
-        if (errorCode(cause) === 'Unauthorized')
-            return notConnected(cause);
+        if (cause instanceof CatapultError) {
+            if (cause.code === 'UserRejected')
+                return this.#rejected(cause);
+            if (cause.code === 'Unauthorized')
+                return notConnected(cause);
+            if (cause.code === 'Busy')
+                return new WalletAdapterError('BUSY', 'ウォレットが別の要求を処理しています', { cause });
+            if (cause.reason === 'Malformed' || cause.reason === 'WrongNetwork') {
+                return new WalletAdapterError('INVALID_PAYLOAD', 'ウォレットが署名の対象を受け付けませんでした', { cause });
+            }
+        }
         return super.toSignError(cause);
     }
     async #read(read) {
         try {
-            return await read(this.#api());
+            return await read();
         }
         catch (error) {
             throw notConnected(error);
         }
-    }
-    #api() {
-        const api = walletWindow().catapult;
-        if (!api)
-            throw notConnected();
-        return api;
     }
     #rejected(cause) {
         return new WalletAdapterError('USER_REJECTED', 'ユーザーが拒否しました', { cause });
@@ -131,6 +148,9 @@ export class SssAdapter extends BaseAdapter {
     async getNetwork() {
         const { networkType } = await this.getAccount();
         return { networkType, name: null, nodeUrl: null, generationHash: null, epochAdjustment: null };
+    }
+    signData(data, options) {
+        return this.exclusive(async (account) => ({ type: 'sss', ...await this.signPayload(createDataPayload(data, options, account), account) }));
     }
     async requestSignature(payload) {
         const api = this.#api();

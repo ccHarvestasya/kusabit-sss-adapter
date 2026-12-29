@@ -66,6 +66,31 @@ export function isValidSignature(payload: string): boolean {
   return facade.verifyTransaction(transaction, transaction.signature);
 }
 
+export const GENERATION_HASH = '49D6E1CE276A85B70EAFE52349AACCA389302E7A9754BCF1221E79494FC665A4';
+export const ORIGIN = 'https://app.example';
+
+/** 公式の仕様（バージョン1）に従い、データ署名の対象を組み立てる。 */
+export function createSignedDataPayload(account: TestAccount, data: string, nonce: string): string {
+  const text = Buffer.from(data);
+  const origin = Buffer.from(ORIGIN);
+  const u16 = (value: number) => Buffer.from([value & 0xff, value >> 8]);
+  return Buffer.concat([
+    Buffer.from('SymbolSignedData'), Buffer.from([1]), Buffer.alloc(19), Buffer.from(GENERATION_HASH, 'hex'),
+    account.keyPair.publicKey.bytes, u16(origin.length), origin, Buffer.from([nonce.length]), Buffer.from(nonce),
+    Buffer.from([0]), u16(text.length), text,
+  ]).toString('hex').toUpperCase();
+}
+
+export function signData(account: TestAccount, data: string, nonce: string) {
+  const payload = createSignedDataPayload(account, data, nonce);
+  return {
+    version: 1,
+    payload,
+    signature: account.keyPair.sign(utils.hexToUint8(payload)).toString(),
+    signerPublicKey: account.info.publicKey,
+  };
+}
+
 export function kusabitError(code: string, reason?: string): Error {
   return Object.assign(new Error(reason ? `${code}: ${reason}` : code), { code, reason });
 }
@@ -78,17 +103,19 @@ export function createKusabit(account: TestAccount, { connected = true } = {}) {
     permissionCalls: [] as unknown[][],
     permit: async (): Promise<void> => { wallet.connected = true; },
     sign: async (payload: string): Promise<unknown> => signPayload(account, payload),
+    dataRequests: [] as unknown[][],
+    signData: async (data: string, nonce: string): Promise<unknown> => signData(account, data, nonce),
     api: {
       isKusabistWallet: true as unknown,
-      refreshActiveAccount: (): unknown => {
+      getActiveAccount: (): unknown => {
         if (!wallet.connected) throw kusabitError('Unauthorized', 'Call requestPermissions first');
         return { ...account.info };
       },
-      refreshNetwork: (): unknown => ({
+      getCurrentNetwork: (): unknown => ({
         name: 'testnet',
         type: TESTNET,
         nodeUrl: 'https://node.example:3001',
-        generationHash: '49D6E1CE276A85B70EAFE52349AACCA389302E7A9754BCF1221E79494FC665A4',
+        generationHash: GENERATION_HASH,
         epochAdjustment: 1667250467,
       }),
       requestPermissions: (...args: unknown[]) => {
@@ -98,6 +125,10 @@ export function createKusabit(account: TestAccount, { connected = true } = {}) {
       requestSignTransaction: (payload: string): unknown => {
         wallet.requests.push(payload);
         return wallet.sign(payload);
+      },
+      requestSignData: (data: string, options: { nonce: string }): unknown => {
+        wallet.dataRequests.push([data, options]);
+        return wallet.signData(data, options.nonce);
       },
     },
   };
@@ -126,6 +157,7 @@ export function createSss(account: TestAccount) {
 }
 
 const page = globalThis as Record<string, unknown>;
+page.window = globalThis; // 公式クライアントは window から catapult を読む
 
 export function setPage(values: Record<string, unknown>): void {
   Object.assign(page, values);

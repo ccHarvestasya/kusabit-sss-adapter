@@ -47,7 +47,9 @@ pre, textarea { font: 12px/1.5 ui-monospace, "SFMono-Regular", Consolas, monospa
 pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere }
 textarea { width: 100%; height: 200px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #f8fafa; color: inherit }
 </style>
-
+<script type="importmap">
+{ "imports": { "@kusabist/catapult-client": "./lib/catapult-client/index.js" } }
+</script>
 </head>
 <body>
 <header><div class="wrap">
@@ -58,7 +60,7 @@ textarea { width: 100%; height: 200px; padding: 10px; border: 1px solid var(--li
   <section>
     <h2>はじめに</h2>
     <p>テストネットのアカウントに切り替えてから使ってください。署名は、テストネット以外では実行しません。</p>
-    <p>署名するのは、自分宛てでモザイクなしのトランザクションです。このページは署名結果をアナウンスせず、結果を外部へ送信しません。</p>
+    <p>署名するのは、自分宛てでモザイクなしのトランザクションとデータです。このページは署名結果をアナウンスせず、結果を外部へ送信しません。</p>
     <p id="status" role="status">ウォレットを検出しています…</p>
     <label id="choice" hidden>使うウォレット<select id="wallet"></select></label>
     <div class="actions"><button id="detect">もう一度検出する</button></div>
@@ -77,6 +79,7 @@ textarea { width: 100%; height: 200px; padding: 10px; border: 1px solid var(--li
     <label>署名するデータ
       <input id="data" value="アダプタの確認" autocomplete="off" autocapitalize="off" spellcheck="false">
     </label>
+    <p>「5」は、Kusabit Wallet では 0.0.2 以降が必要です。SSS では、データを入れた転送への署名で代用します。</p>
     <p>「3」は、承認のほかに拒否も試してください。SSS は、署名画面を閉じてから約60秒後に失敗となります。Kusabit Wallet は、署名画面のままホームに戻るか画面をロックするとフリーズするため、避けてください。</p>
   </section>
 

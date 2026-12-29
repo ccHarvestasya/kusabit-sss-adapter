@@ -35,14 +35,14 @@ Kusabit Wallet と SSS での確認は実機が必要。実施していない場
 ## プロジェクト固有のルール
 
 - トランザクションは symbol-sdk v3 の形式で扱う。symbol-sdk v2 は使用しない。
-- アダプタに実行時の依存パッケージを加えない。symbol-sdk はテストだけで使う。
+- 実行時の依存パッケージは、公式の `@kusabist/catapult-client` だけとする。Kusabit Wallet とのやり取りにはこれを使い、`window.catapult` を直接読むのは検出だけとする。symbol-sdk はテストだけで使う。
 - アダプタの動作を変えるときは、`docs/adapter-spec.md` とテストも更新する。
 - 対応するウォレットは Kusabit Wallet と SSS だけとし、他のウォレットへの拡張を見込んだ抽象化を加えない。
 - npm に公開しないため、`package.json` の `private` を外さない。GitHub からのインストール時にビルドするため、`prepare` を残す。
 
 以下は `research/` に適用する。
 
-- ビルドや外部ライブラリを必要としない構成を保つ。
+- ビルドや外部ライブラリを必要としない構成を保つ。例外として、`adapter/lib/catapult-client/` に公式パッケージの写しを置き、import map で読み込む。
 - 調査は端末内で完結させ、結果を外部へ送信しない。
 - 公開中の URL（`/kusabit-sss-adapter/research/interface/`、`/kusabit-sss-adapter/research/behavior/`、`/kusabit-sss-adapter/research/adapter/`、`/kusabit-sss-adapter/research/deeplink/`）を保つ。
 - `interface/`：検出したメソッドや Getter を実行せず、プロパティの値を記録しない。署名・送金・接続承認を行わない。

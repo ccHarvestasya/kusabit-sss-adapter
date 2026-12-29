@@ -3,6 +3,12 @@
 - 状態：Android 版の静的解析と、iOS の実機確認が完了（2026-12-27）。Android の実機では未確認。
 - 対象読者：アダプタの開発者と、Kusabit Wallet へのリンクを検討する Web アプリの開発者。
 
+## 0. 追記（2026-12-29）
+
+公式パッケージ [`@kusabist/catapult-client`](https://www.npmjs.com/package/@kusabist/catapult-client) 0.1.0 に、ページを Kusabit Wallet の内蔵ブラウザで開くリンクを作る `openInKusabitUrl` が加わった。リンクは `https://kusabist.one/o#1/…` の形で、Kusabit 0.0.2 以降が必要である。実機では確認していない。
+
+以下は 0.0.1 を調べた結果である。dApp を開くリンクには、公式の `openInKusabitUrl` を使う。
+
 ## 1. 結論
 
 - `kusabit://` のリンクで、アプリの画面を開ける。
