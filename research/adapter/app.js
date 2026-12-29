@@ -1,8 +1,8 @@
 import { detectWallets, WalletAdapterError } from "./lib/index.js";
-import { TESTNET, createAggregate, createDataTransfer, createTransfer, inspectSigned } from "../behavior/payload.js";
+import { TESTNET, TESTNET_GENERATION_HASH, createAggregate, createDataTransfer, createTransfer, fromHex, inspectSigned, toHex, verifySignature } from "../behavior/payload.js";
 
 const byId = id => document.getElementById(id);
-const report = { page: "adapter/1", adapter: "0.1.0", startedAt: new Date().toISOString(), userAgent: navigator.userAgent, detected: [], records: [] };
+const report = { page: "adapter/1", adapter: "0.2.0", startedAt: new Date().toISOString(), userAgent: navigator.userAgent, detected: [], records: [] };
 const names = { kusabit: "Kusabit Wallet", sss: "SSS" };
 const mask = value => value.slice(0, 4) + "…" + value.slice(-4);
 let wallets = [];
@@ -67,6 +67,22 @@ async function inspect(expected, { payload, signerPublicKey }, account) {
   return { ok, ...result };
 }
 
+// 公式の仕様（バージョン1）から署名対象を組み立て、完全に一致するか確かめる。
+async function inspectData(data, nonce, signed, account) {
+  const encoder = new TextEncoder();
+  const u16 = value => [value & 0xff, value >> 8];
+  const origin = encoder.encode(location.origin);
+  const text = encoder.encode(data);
+  const expected = Uint8Array.from([
+    ...encoder.encode("SymbolSignedData"), 1, ...new Uint8Array(19), ...fromHex(TESTNET_GENERATION_HASH), ...fromHex(account.publicKey),
+    ...u16(origin.length), ...origin, nonce.length, ...encoder.encode(nonce), 0, ...u16(text.length), ...text
+  ]);
+  const payloadMatches = signed.payload === toHex(expected);
+  const signerMatches = signed.signerPublicKey === account.publicKey;
+  const signatureValid = await verifySignature(account.publicKey, signed.signature, expected);
+  return { ok: payloadMatches && signerMatches && signatureValid !== false, version: signed.version, payloadMatches, signerMatches, signatureValid };
+}
+
 const signTransaction = create => async wallet => {
   const account = await testnetAccount(wallet);
   const unsigned = create(account, "adapter check " + Date.now());
@@ -84,8 +100,11 @@ const tasks = {
   data: () => check("データに署名", async wallet => {
     const account = await testnetAccount(wallet);
     const data = byId("data").value;
-    const signed = await wallet.signData(data);
-    return inspect(createDataTransfer(account, data), signed, account);
+    const nonce = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    const signed = await wallet.signData(data, { nonce });
+    return signed.type === "kusabit"
+      ? inspectData(data, nonce, signed, account)
+      : inspect(createDataTransfer(account, nonce + "\n" + data), signed, account);
   })
 };
 

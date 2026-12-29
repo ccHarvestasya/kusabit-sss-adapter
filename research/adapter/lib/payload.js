@@ -11,7 +11,11 @@ const HEADER_SIZE = 128;
 const ADDRESS_SIZE = 24;
 const TRANSFER_TYPE = 0x4154;
 const TRANSFER_BODY_SIZE = 32;
-const MAX_DATA_SIZE = 1023;
+/** SSS で使う転送のメッセージの上限から、先頭の 0x00 を除いた長さ。 */
+const MAX_MESSAGE_SIZE = 1023;
+export const MAX_KUSABIT_DATA_SIZE = 2048;
+/** Kusabit Wallet の署名対象のうち、署名者の公開鍵の位置。 */
+const DATA_SIGNER_OFFSET = 68;
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const toHex = (bytes) => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
 const fromHex = (hex) => Uint8Array.from({ length: hex.length / 2 }, (_, index) => parseInt(hex.slice(index * 2, index * 2 + 2), 16));
@@ -62,19 +66,61 @@ function decodeAddress(address) {
     }
     return bytes;
 }
-/**
- * データを入れた自分宛ての転送を作る。
- * 第三者がアナウンスしても受理されないよう、手数料は0、有効期限は常に過去とする。
- */
-export function createDataPayload(data, account) {
+/** データと nonce を検査し、nonce を返す。 */
+export function checkData(data, options, maxSize) {
+    const nonce = typeof options === 'object' && options !== null && 'nonce' in options ? options.nonce : undefined;
+    if (typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{22,64}$/.test(nonce)) {
+        throw new WalletAdapterError('INVALID_PAYLOAD', 'nonce は A-Z a-z 0-9 - _ の22〜64文字にしてください');
+    }
     const encoded = new TextEncoder().encode(typeof data === 'string' ? data : '');
-    if (encoded.length < 1 || encoded.length > MAX_DATA_SIZE) {
-        throw new WalletAdapterError('INVALID_PAYLOAD', `データは UTF-8 で1〜${MAX_DATA_SIZE}バイトの文字列にしてください`);
+    if (encoded.length < 1 || encoded.length > maxSize) {
+        throw new WalletAdapterError('INVALID_PAYLOAD', `データは UTF-8 で1〜${maxSize}バイトの文字列にしてください`);
     }
     // 不正なサロゲートは別の文字に置き換わり、渡されたデータと異なるものに署名してしまう。
     if (new TextDecoder('utf-8', { ignoreBOM: true }).decode(encoded) !== data) {
         throw new WalletAdapterError('INVALID_PAYLOAD', 'データを UTF-8 で表せません');
     }
+    return nonce;
+}
+/** Kusabit Wallet のデータ署名が、要求したデータ、nonce、アカウントのものであることを確かめる。 */
+export function checkSignedData(signed, data, nonce, account) {
+    const { version, payload, signature, signerPublicKey } = signed;
+    const isHex = (value, pattern) => typeof value === 'string' && pattern.test(value);
+    if (version !== 1 ||
+        !isHex(payload, /^(?:[0-9A-Fa-f]{2})+$/) ||
+        !isHex(signature, /^[0-9A-Fa-f]{128}$/) ||
+        !isHex(signerPublicKey, /^[0-9A-Fa-f]{64}$/)) {
+        throw new WalletAdapterError('INVALID_RESPONSE', 'ウォレットが返したデータ署名の形式が不正です');
+    }
+    const result = {
+        type: 'kusabit',
+        version: 1,
+        payload: payload.toUpperCase(),
+        signature: signature.toUpperCase(),
+        signerPublicKey: signerPublicKey.toUpperCase(),
+    };
+    // 署名対象の末尾は、nonce の長さと値、種類 0x00、データの長さと値の順に並ぶ。
+    const encoder = new TextEncoder();
+    const encoded = encoder.encode(data);
+    const tail = toHex(Uint8Array.from([
+        nonce.length, ...encoder.encode(nonce), 0, encoded.length & 0xff, encoded.length >> 8, ...encoded,
+    ]));
+    if (result.signerPublicKey !== account.publicKey ||
+        result.payload.slice(DATA_SIGNER_OFFSET * 2, DATA_SIGNER_OFFSET * 2 + 64) !== account.publicKey ||
+        !result.payload.endsWith(tail) ||
+        /^0+$/.test(result.signature)) {
+        throw new WalletAdapterError('RESULT_MISMATCH', '署名結果が、要求した内容またはアカウントと一致しません');
+    }
+    return result;
+}
+/**
+ * nonce、改行、データを入れた自分宛ての転送を作る。
+ * 第三者がアナウンスしても受理されないよう、手数料は0、有効期限は常に過去とする。
+ */
+export function createDataPayload(data, options, account) {
+    const nonceSize = typeof options?.nonce === 'string' ? options.nonce.length : 0;
+    const nonce = checkData(data, options, MAX_MESSAGE_SIZE - nonceSize - 1);
+    const encoded = new TextEncoder().encode(`${nonce}\n${data}`);
     const messageSize = 1 + encoded.length; // 先頭の 0x00 は平文メッセージを表す
     const bytes = new Uint8Array(HEADER_SIZE + TRANSFER_BODY_SIZE + messageSize);
     const view = new DataView(bytes.buffer);

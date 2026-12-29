@@ -1,12 +1,14 @@
 # Kusabit Wallet・SSS アダプタ
 
-Kusabit Wallet と [SSS Extension](https://github.com/SafelySignSymbol/SSS-Extension) を、同じ API で使うためのアダプタです。TypeScript の型定義を含み、実行時に依存するパッケージはありません。
+Kusabit Wallet と [SSS Extension](https://github.com/SafelySignSymbol/SSS-Extension) を、同じ API で使うためのアダプタです。TypeScript の型定義を含みます。Kusabit Wallet とのやり取りには、公式パッケージの [`@kusabist/catapult-client`](https://www.npmjs.com/package/@kusabist/catapult-client) を使います。
+
+Kusabit Wallet だけに対応するなら、このアダプタを使わず、公式パッケージを直接使えます。使い方は公式の [dApp 開発ガイド](https://wallet.kusabist.one/developers)にあります。
 
 詳しい動作は[外部仕様](docs/adapter-spec.md)を参照してください。
 
 ## インストール
 
-npm には公開していません。GitHub からインストールします。
+npm には公開していません。GitHub からインストールします。公式パッケージは npm から自動で入ります。
 
 npm 12 以降は Git からのインストールを標準で禁止しているため、使う側のプロジェクトの `.npmrc` に次の1行を加えます。`root` は、自分の `package.json` に直接書いた Git の依存だけを許可する指定です。
 
@@ -15,10 +17,10 @@ allow-git=root
 ```
 
 ```sh
-npm install github:ccHarvestasya/kusabit-sss-adapter#v0.1.0
+npm install github:ccHarvestasya/kusabit-sss-adapter#v0.2.0
 ```
 
-`#v0.1.0` は使う版のタグです。省略すると、開発中の `main` が入ります。
+`#v0.2.0` は使う版のタグです。省略すると、開発中の `main` が入ります。
 
 インストール時に `prepare` のスクリプトを止めたという警告が出ることがありますが、ビルド済みのファイルが入るため、許可しなくても使えます。
 
@@ -36,8 +38,9 @@ try {
   // symbol-sdk v3 でシリアライズした未署名トランザクションの Hex を渡す
   const { payload } = await wallet.signTransaction(unsignedPayload);
 
-  // 1〜1023バイトの文字列に署名する
-  const signed = await wallet.signData('example.com:使い捨ての値');
+  // データに署名する。nonce はサーバーが発行した使い捨ての値（22〜64文字）
+  const signed = await wallet.signData('Example にログイン', { nonce });
+  // signed.type（'kusabit' か 'sss'）によって、結果の形式と検証方法が異なる
 } catch (error) {
   if (error instanceof WalletAdapterError && error.code === 'USER_REJECTED') {
     // ユーザーが拒否した
@@ -48,10 +51,18 @@ try {
 ```
 
 - 署名済みトランザクションのアナウンスは、アプリで行います。
-- `signData` は、データを入れた期限切れの転送に署名します。署名画面には転送として表示されるため、事前にユーザーへ説明してください。結果はアナウンスせず、受け取った側で symbol-sdk v3 を使って検証します。検証する項目は[外部仕様の 4.5](docs/adapter-spec.md#45-signdata) にあります。
+- `signData` の結果は、受け取ったサーバーで検証します。検証する項目は[外部仕様の 4.5](docs/adapter-spec.md#45-signdata) にあります。
+  - Kusabit Wallet は公式のデータ署名を使います。Kusabit 0.0.2 以降が必要で、それより前の版では `SIGN_FAILED` になります。
+  - SSS は、`nonce` とデータを入れた期限切れの転送への署名で代用します。署名画面には転送として表示されるため、事前にユーザーへ説明してください。結果はアナウンスしません。
 - SSS は、アプリから連携を要求できません。`NOT_CONNECTED` になったら、ページを右クリックして「Link to SSS」を選ぶようユーザーに案内してください。
 - SSS は拒否を通知しません。署名をやめた場合も、約60秒後に `SIGN_FAILED` になります。
 - Kusabit Wallet は、署名画面のままホームに戻るか画面をロックするとフリーズします。
+
+## 0.1 からの変更
+
+- `signData` の第2引数に `{ nonce }` が必須になりました。
+- `signData` の結果に `type` が加わりました。Kusabit Wallet の `payload` は署名済みの転送ではなくなり、`signature` を別に返します。
+- SSS のメッセージは「`nonce`、改行、データ」になりました。0.1 の検証処理はそのままでは使えません。
 
 ## 開発
 

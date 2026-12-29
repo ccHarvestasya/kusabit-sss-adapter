@@ -1,6 +1,6 @@
 # Kusabit Wallet・SSS アダプタ 外部仕様
 
-- 状態：初版（2026-12-27 承認）。実装は `src/`、確認条件のテストは `test/`。
+- 状態：0.2.0（2026-12-29 改訂）。初版は 2026-12-27 承認。Kusabit Wallet とのやり取りを公式パッケージに切り替え、`signData` を変更した。実装は `src/`、確認条件のテストは `test/`。
 - 配布形式：TypeScript の型定義を含む ES Modules の パッケージ `kusabit-sss-adapter`。npm には公開せず、GitHub からインストールする。
 - 対象読者：アダプタの実装者と、アダプタを使う Web アプリの開発者。
 
@@ -15,12 +15,13 @@ Web アプリが、Kusabit Wallet の内蔵ブラウザと SSS Extension（以�
 
 ## 2. 根拠と確度
 
-本書では、ウォレット側の事実を次の3段階で区別する。
+本書では、ウォレット側の事実を次の4段階で区別する。
 
 | 表記 | 意味 | 根拠 |
 | --- | --- | --- |
 | 実機 | Kusabit Wallet の実機（iOS 27.3.1、テストネット）で確認した | 調査ページ `research/interface/` と `research/behavior/` の結果 |
 | KeyStone | 前身の KeyStone で動作を確認済み。Kusabit Wallet での動作は未確認 | [KeyStone の型定義記事](https://qiita.com/ccHarvestasya/items/23097ff2d33935502f7e) |
+| 公式 | 公式パッケージのソースか文書で確認した。実機では未確認 | [`@kusabist/catapult-client`](https://www.npmjs.com/package/@kusabist/catapult-client) 0.1.0、[dApp 開発ガイド](https://wallet.kusabist.one/developers)（2026-12-29 時点） |
 | SSS ソース | 公開ソースで確認した。実機では未確認 | [SSS-Extension](https://github.com/SafelySignSymbol/SSS-Extension) の `68a97e7`（manifest 3.5.0）、[SSS 開発者ガイド](https://github.com/SafelySignSymbol/SSS-Docs)、[sss-module](https://www.npmjs.com/package/sss-module) 1.0.4 |
 
 ## 3. ウォレットのインターフェース
@@ -38,18 +39,20 @@ Kusabit Wallet は KeyStone の後継で、API は `window.catapult` に公開�
 | `refreshNetwork` | `() => NetworkInfo` | 実機 |
 | `requestPermissions` | `(permissions?: unknown) => Promise<void>` | 実機。`permissions` は省略できる |
 | `requestSignTransaction` | `(payloadHex: string) => Promise<string>`。署名済みペイロードの Hex を返す | 実機 |
-| `requestSignData` | `(data: string, options: { description: string }) => Promise<SignedData>` | KeyStone。実機では失敗した |
+| `requestSignData` | `(data: string, options: { nonce: string }) => Promise<SignedData>`。Kusabit 0.0.2 以降 | 公式 |
 
 - 記事にある7つのメソッドは、名前と引数の個数がすべて実機と一致した。`isKusabistWallet` は記事にない。
 - `isKusabistWallet` の綴りは画面の表示どおりで、製品名の `Kusabit` とは異なる（`s` が入る）。
 - `window.__catapultReceive`（function(1)）も存在する。名前からウォレットの内部通信用と推定されるため、アダプタは使用しない。
 
-戻り値の型は次のとおり。`AccountInfo` と `NetworkInfo` は実機、`SignedData` は KeyStone による。
+アダプタは、これらを公式パッケージの `getWallet` が返す `Wallet` を通して使う。`window.catapult` を直接読むのは、検出のときだけである。
+
+戻り値の型は次のとおり。`AccountInfo` と `NetworkInfo` は実機、`SignedData` は公式による。
 
 ```ts
 interface AccountInfo { name: string; address: string; publicKey: string; networkType: number }
 interface NetworkInfo { name: string; type: number; nodeUrl: string; generationHash: string; epochAdjustment: number }
-interface SignedData { originalData: string; signature: string; signerPublicKey: string; prefix: string }
+interface SignedData { version: 1; payload: string; signature: string; signerPublicKey: string }
 ```
 
 実機で確認した挙動は次のとおり。
@@ -65,9 +68,15 @@ interface SignedData { originalData: string; signature: string; signerPublicKey:
 - 手数料を0、有効期限を過去にした転送にも署名できた。
 - 署名画面を90秒放置しても、時間切れにならず応答待ちが続く。
 - 署名画面の表示中に、ホームへ戻る操作や画面ロックでアプリがバックグラウンドに移ると、フリーズして応答を確認できない。ウォレット側の問題であり、アダプタでは回避できない。
-- `requestSignData` に日本語の文字列と `description` を渡すと、画面を開かずに `code: "InvalidRequest"`、`reason: "UnsupportedType"` で失敗した。開発者は、任意のデータへの署名をバージョン 0.0.2 に入れる予定だと X で告知している（2026年12月）。
+- `requestSignData` に日本語の文字列と `description` を渡すと、画面を開かずに `code: "InvalidRequest"`、`reason: "UnsupportedType"` で失敗した（0.0.1）。公式ガイドは、データ署名に 0.0.2 以降が必要で、0.0.2 は配信前としている（2026-12-29 時点）。
 
-KeyStone の `requestSignData` の署名対象は、`prefix + originalData` を UTF-8 にしたバイト列である。
+公式パッケージの挙動は次のとおり（公式）。
+
+- `connect` は、接続済みかによらず `requestPermissions(['account'])` を呼ぶ。接続済みなら確認画面は開かない。
+- ページを開いた直後の `getAccount` は、接続済みでも `null` を返す場合がある。
+- 署名の確認中に接続やアカウントが変わると、応答が返らない場合がある。
+- 失敗は `CatapultError` になり、`code` と `reason` を持つ。元の値は `cause` に入る。
+- トランザクションの `signerPublicKey` が接続中のアカウントと違う場合や、利用者が署名の許可を外した場合は `Unauthorized` になる。
 
 ### 3.2 SSS
 
@@ -101,14 +110,15 @@ KeyStone の `requestSignData` の署名対象は、`prefix + originalData` を 
 
 ### 3.3 機能の対応
 
-| アダプタの機能 | Kusabit Wallet | SSS |
+| アダプタの機能 | Kusabit Wallet（公式パッケージ） | SSS |
 | --- | --- | --- |
-| アカウント取得 | `refreshActiveAccount` | `active*` プロパティ |
-| ネットワーク取得 | `refreshNetwork` | `activeNetworkType` のみ |
-| トランザクション署名 | `requestSignTransaction` | `setTransactionByPayload` と `requestSign` |
-| データ署名 | トランザクション署名で代用 | トランザクション署名で代用 |
+| 接続 | `connect` | `requestSSS` で連携を確認 |
+| アカウント取得 | `getAccount` | `active*` プロパティ |
+| ネットワーク取得 | `getNetwork` | `activeNetworkType` のみ |
+| トランザクション署名 | `signTransaction` | `setTransactionByPayload` と `requestSign` |
+| データ署名 | `signData` | トランザクション署名で代用 |
 
-データ署名は、データを入れた転送への署名で代用する（4.5）。両ウォレットの実機で署名できることを確認した。Kusabit Wallet 0.0.2 で `requestSignData` が使えるようになっても、結果の形式を両ウォレットでそろえるため、初版の `signData` では使用しない。
+SSS のデータ署名は、データを入れた転送への署名で代用する（4.5）。このため、結果の形式と検証方法はウォレットごとに異なる。
 
 ## 4. アダプタの公開 API
 
@@ -136,10 +146,23 @@ interface SignedTransactionResult {
   signerPublicKey: string;  // payload から取り出した署名者の公開鍵
 }
 
-interface SignedDataResult {
-  payload: string;          // データを入れた署名済み転送の Hex・大文字
-  signerPublicKey: string;
+interface SignDataOptions {
+  nonce: string;            // A-Z a-z 0-9 - _ の22〜64文字
 }
+
+type SignedDataResult =
+  | {
+      type: 'kusabit';
+      version: 1;
+      payload: string;          // 署名されたバイト列の Hex・大文字
+      signature: string;        // payload に対する Ed25519 の署名の Hex・大文字
+      signerPublicKey: string;
+    }
+  | {
+      type: 'sss';
+      payload: string;          // nonce とデータを入れた署名済み転送の Hex・大文字
+      signerPublicKey: string;
+    };
 
 interface WalletAdapter {
   readonly type: WalletType;
@@ -147,7 +170,7 @@ interface WalletAdapter {
   getAccount(): Promise<WalletAccount>;
   getNetwork(): Promise<WalletNetwork>;
   signTransaction(payload: string): Promise<SignedTransactionResult>;
-  signData(data: string): Promise<SignedDataResult>;
+  signData(data: string, options: SignDataOptions): Promise<SignedDataResult>;
 }
 
 function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[]>;
@@ -164,14 +187,14 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 
 ### 4.2 `connect`
 
-- Kusabit Wallet：アカウントを取得して返す。`Unauthorized` の場合だけ `requestPermissions()` を引数なしで呼び、成功したら取得し直す。拒否された場合は `USER_REJECTED`、許可後も取得できない場合は `NOT_CONNECTED` とする。
+- Kusabit Wallet：公式パッケージの `connect` を呼び、アカウントを返す。拒否された場合は `USER_REJECTED`、それ以外の失敗は `NOT_CONNECTED` とする。
 - SSS：`window.SSS` があればアカウントを返す。なければ `requestSSS()` で連携を確認し、`window.SSS` が遅れて現れる場合に備えて最大3秒待つ。それでもなければ `NOT_CONNECTED` とする。アプリは「Link to SSS」での連携方法をユーザーに案内し、ページの再読み込み後に再度 `connect` を呼ぶ。
 
 ### 4.3 `getAccount` / `getNetwork`
 
 - 呼び出すたびにウォレットから取得し、アダプタ内に保持しない。
 - ウォレット側で切り替えた直後は、古い値を返す場合がある（3.1、3.2）。署名時の不一致は 4.4 の確認で検出する。
-- Kusabit Wallet が `Unauthorized` を返した場合は `NOT_CONNECTED` とする。`getAccount` からは接続を要求しない。
+- Kusabit Wallet のアカウントが `null` の場合は `NOT_CONNECTED` とする。`getAccount` からは接続を要求しない。ページを開いた直後は接続済みでも `null` の場合があるため、アプリは先に `connect` を呼ぶ。
 - 必須の値が欠けている、または形式が違う場合は `INVALID_RESPONSE` とする。
 
 ### 4.4 `signTransaction`
@@ -188,27 +211,41 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 
 ### 4.5 `signData`
 
-データを平文メッセージに入れた転送を作り、`signTransaction` と同じ手順で署名と確認を行う。転送は次の内容で固定する。
+データと `nonce` に署名する。`nonce` は `A-Z a-z 0-9 - _` の22〜64文字とし、認証に使う場合はサーバーが128ビット以上の乱数で発行して、1回だけ使えるようにする。
+
+データは空でない文字列とし、UTF-8 での上限は、Kusabit Wallet が2048バイト、SSS が `nonce` と改行を合わせて1023バイトとする（`nonce` が64文字ならデータは958バイトまで）。`nonce` やデータがこの条件に合わない場合と、データを UTF-8 で表せない場合は `INVALID_PAYLOAD` とし、ウォレットを呼び出さない。
+
+#### Kusabit Wallet
+
+公式パッケージの `signData` を使う。Kusabit 0.0.2 以降が必要で、それより前の版では `SIGN_FAILED` になる（`cause.reason` は `UnsupportedType`）。
+
+- LF 以外の制御文字、ゼロ幅の文字、文字の向きを変える制御文字を含むデータと、空白と改行だけのデータは、ウォレットが拒否する。アダプタは `INVALID_PAYLOAD` とする。
+- アダプタは、返された公開鍵と `payload` 内の公開鍵が要求時のアカウントと一致し、`payload` の末尾が要求した `nonce` とデータに一致し、署名がすべて0ではないことを確認する。違反は `RESULT_MISMATCH` とする。ネットワーク、依頼元、署名の有効性は確認しない。
+
+`payload` のバイト列と、サーバーでの検証方法は、公式の [dApp 開発ガイド](https://wallet.kusabist.one/developers)に従う。
+
+#### SSS
+
+`nonce`、改行（LF）、データの順につないだ文字列を平文メッセージに入れた転送を作り、`signTransaction` と同じ手順で署名と確認を行う。`nonce` は改行を含まないため、最初の改行で区切れる。転送は次の内容で固定する。
 
 | 項目 | 値 |
 | --- | --- |
 | 種別 | 転送 v1。ネットワークはアカウントと同じ |
 | 宛先 | 署名するアカウント自身 |
 | モザイク | なし |
-| メッセージ | `0x00` に続けて、データの UTF-8 |
+| メッセージ | `0x00` に続けて、`nonce`、改行、データの UTF-8 |
 | 手数料 | 0 |
 | 有効期限 | 1（ネットワークの開始から1ミリ秒後。常に期限切れ） |
 
 - 期限切れにするのは、署名済みの転送を第三者がアナウンスしても受理されないようにするためである。アプリもアナウンスしない。
-- データは UTF-8 で1〜1023バイトとする（メッセージの上限1024バイトから先頭の1バイトを除いた長さ）。範囲外と、UTF-8 で表せない文字列は `INVALID_PAYLOAD` とし、ウォレットを呼び出さない。
 - 署名画面には転送として表示される。アプリは、送金ではなくデータへの署名であることを事前に説明する。
 
 署名を受け取った側は、symbol-sdk v3 で次をすべて確認する。
 
-1. 転送の各項目が上の表と一致し、メッセージが期待するデータと一致すること。
+1. 転送の各項目が上の表と一致し、メッセージが期待する `nonce` とデータに一致すること。
 2. 宛先が `signerPublicKey` から求めたアドレスと一致し、署名が有効であること。
 
-本人確認に使う場合は、サーバーが発行した使い捨ての値、サイトのドメイン、発行時刻をデータに含め、サーバーで一致と未使用を確認する。含めない場合、過去の署名や他サイト向けの署名を使い回される。
+Kusabit Wallet と異なり、SSS の署名対象には依頼元のサイトが含まれない。本人確認に使う場合は、サイトのドメインをデータに含める。含めない場合、他サイト向けの署名を使い回されるおそれがある。どちらのウォレットでも、サーバーは `nonce` の一致と未使用を確認する。
 
 ### 4.6 同時実行
 
@@ -220,15 +257,15 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 
 | `code` | 条件 |
 | --- | --- |
-| `NOT_CONNECTED` | ウォレットが未連携、またはアカウントやネットワークを取得できない |
-| `BUSY` | 別の署名要求を処理中 |
-| `INVALID_PAYLOAD` | 入力のペイロードまたはデータが不正、またはネットワークが異なる |
+| `NOT_CONNECTED` | ウォレットが未連携、またはアカウントやネットワークを取得できない。Kusabit Wallet で署名の許可がない場合も含む |
+| `BUSY` | 別の署名要求を処理中。Kusabit Wallet が `Busy` を返した場合も含む |
+| `INVALID_PAYLOAD` | 入力のペイロード、データ、`nonce` が不正、またはネットワークが異なる。Kusabit Wallet が `InvalidRequest` の `Malformed` か `WrongNetwork` を返した場合も含む |
 | `USER_REJECTED` | ユーザーが署名または接続を拒否した。Kusabit Wallet のみ |
 | `SIGN_FAILED` | 拒否と判別できない理由で署名が得られなかった。SSS では拒否と時間切れも含む |
 | `INVALID_RESPONSE` | ウォレットの応答の形式が不正 |
 | `RESULT_MISMATCH` | 署名結果が要求した内容またはアカウントと一致しない |
 
-`USER_REJECTED` は、Kusabit Wallet の `code: "UserRejected"` から変換する。SSS には拒否を伝える仕組みがないため、アプリは `SIGN_FAILED` も拒否の可能性があるものとして扱う。
+Kusabit Wallet の失敗では、`cause` に公式パッケージの `CatapultError` が入る。`USER_REJECTED` は、その `code: "UserRejected"` から変換する。SSS には拒否を伝える仕組みがないため、アプリは `SIGN_FAILED` も拒否の可能性があるものとして扱う。
 
 ## 6. 安全上の条件
 
@@ -246,7 +283,7 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | どちらのウォレットもない | `timeoutMs` 経過後に空の配列 |
 | `window.SSS` が遅れて現れる | `connect` がアカウントを返す |
 | SSS が未連携のまま | `NOT_CONNECTED` |
-| Kusabit Wallet が最初に `Unauthorized` を返す | `requestPermissions` を1回呼んだ後にアカウントを返す |
+| Kusabit Wallet のアカウントがまだ届いていない | `getAccount` は `NOT_CONNECTED`、`connect` はアカウントを返す |
 | Kusabit Wallet で接続を拒否 | `USER_REJECTED`。再度 `connect` を呼べる |
 | 同じ未署名ペイロードを両ウォレットで署名 | 同じ形の結果が返る |
 | SSS が前回の別トランザクションの署名を返す | `RESULT_MISMATCH` |
@@ -254,17 +291,22 @@ function detectWallets(options?: { timeoutMs?: number }): Promise<WalletAdapter[
 | ネットワークが異なるペイロード | `INVALID_PAYLOAD`。ウォレットは呼ばれない |
 | Kusabit Wallet が `UserRejected` で reject | `USER_REJECTED`。続けて次の署名を要求できる |
 | ウォレットが文字列で reject、同期例外、`undefined` | `SIGN_FAILED` の `WalletAdapterError` |
-| 両ウォレットで同じアカウントが同じデータに `signData` | 署名を除いて同じペイロードになり、symbol-sdk v3 で署名を検証できる |
-| `signData` に空文字列または1024バイト以上のデータ | `INVALID_PAYLOAD`。ウォレットは呼ばれない |
+| Kusabit Wallet で `signData` | 公式の形式の結果が返り、署名を検証できる |
+| Kusabit Wallet の `signData` が、別のデータ、`nonce`、アカウントの署名を返す | `RESULT_MISMATCH` |
+| Kusabit Wallet が `signData` に対応していない | `SIGN_FAILED` |
+| SSS で `signData` | `nonce` とデータを入れた期限切れの転送が返り、symbol-sdk v3 で署名を検証できる |
+| `signData` に条件外のデータまたは `nonce` | `INVALID_PAYLOAD`。ウォレットは呼ばれない |
 | 署名中に次の署名を要求 | `BUSY`。先の要求は影響を受けない |
 
 ## 8. 未確認事項
 
-アダプタの動作は、両ウォレットの実機とテストネットのアカウントを使い、`research/adapter/` で確認した（2026-12-27）。確認した範囲は、接続、アカウントとネットワークの取得、転送・アグリゲート v3・データへの署名、Kusabit Wallet での署名の拒否（`USER_REJECTED`）、SSS での署名の失敗（`SIGN_FAILED`）と二重の要求（`BUSY`）である。
+初版（0.1.0）の動作は、両ウォレットの実機とテストネットのアカウントを使い、`research/adapter/` で確認した（2026-12-27）。確認した範囲は、接続、アカウントとネットワークの取得、転送・アグリゲート v3・データへの署名、Kusabit Wallet での署名の拒否（`USER_REJECTED`）、SSS での署名の失敗（`SIGN_FAILED`）と二重の要求（`BUSY`）である。0.2.0 は実機で未確認である。
 
 次は未確認である。結果が本書と異なる場合は該当箇所を改訂する。
 
 | 対象 | 確認すること | 影響箇所 |
 | --- | --- | --- |
-| Kusabit Wallet 0.0.2 | `requestSignData` の引数、戻り値、署名対象のバイト列。初版の完了条件には含めない | 3.3 |
+| Kusabit Wallet 0.0.1 | 公式パッケージを通した接続とトランザクション署名。接続済みのとき `connect` で確認画面が開かないこと。`signData` が `SIGN_FAILED` になること | 4.2、4.4、4.5 |
+| Kusabit Wallet 0.0.2 | `signData` の結果の形式と署名対象のバイト列 | 4.5 |
+| SSS | `nonce` を含むメッセージへの `signData` | 4.5 |
 | テストネット | `signData` で作った署名済みの転送が、アナウンスしても期限切れで拒否されるか | 4.5 |

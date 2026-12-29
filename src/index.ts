@@ -4,6 +4,7 @@ import { KusabitAdapter, SssAdapter, waitUntil } from './wallets.ts';
 export { WalletAdapterError } from './errors.ts';
 export type { WalletAdapterErrorCode } from './errors.ts';
 export type {
+  SignDataOptions,
   SignedDataResult,
   SignedTransactionResult,
   WalletAccount,
@@ -19,7 +20,8 @@ export type {
 export async function detectWallets({ timeoutMs = 3000 }: { timeoutMs?: number } = {}): Promise<WalletAdapter[]> {
   await waitUntil(() => KusabitAdapter.isAvailable() || SssAdapter.isAvailable(), timeoutMs);
   const wallets: WalletAdapter[] = [];
-  if (KusabitAdapter.isAvailable()) wallets.push(new KusabitAdapter());
+  const kusabit = await KusabitAdapter.open();
+  if (kusabit) wallets.push(kusabit);
   if (SssAdapter.isAvailable()) wallets.push(new SssAdapter());
   return wallets;
 }
